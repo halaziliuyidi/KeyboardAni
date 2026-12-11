@@ -15,7 +15,7 @@ A 3D plush desktop companion for **Windows 10/11** featuring a **104/98/65 mecha
 ### Real-Time Keyboard & Mouse Synchronization
 - **Hardware-Level Global Capture**: Built in Rust with Windows `Raw Input API (RIDEV_INPUTSINK)` so it responds smoothly even when unfocused or inside borderless fullscreen games — without blocking input, logging keystrokes, or uploading data.
 - **3D Mechanical Peripherals**: Full-size 104-key mechanical keyboard (with F-row, navigation cluster, and numpad; switchable to 98-key or 65% layouts) paired with a sculpted 3D wireless mouse (left/right/side clicks and scroll wheel); supports left/right peripheral mirroring.
-- **Smart Mouse-Hand Lock**: While the mouse is moving or held, the mouse hand stays locked on the mouse and all keyboard strokes automatically switch to the other hand with compact, clip-free Two-Bone IK motion.
+- **Smart Mouse-Hand Lock & Speed-Coupled Typing Motion**: While the mouse is moving or held, the mouse hand stays locked on the mouse and all keyboard strokes switch to the other hand; typing hand bounce, alternating sway, elbow IK swing, and wrist motion dynamically adapt to your live typing speed (KPS).
 - **Box-Free Floating Key Popups**: Displays crisp, transparent floating characters above pressed keycaps — including `Shift` symbol combinations (`! @ # $ % ^ & * ?`, etc.) — while automatically filtering out modifier/function keys (`Ctrl/Alt/Win/Esc/Enter/F1–F12`). Toggleable in settings and auto-hidden in Privacy Mode.
 
 ### 3D Plush Character & Full Appearance Customization
@@ -29,7 +29,7 @@ A 3D plush desktop companion for **Windows 10/11** featuring a **104/98/65 mecha
   - **3-Ring Liquid Sound Halo**: Three nested 96-segment undulating wave rings responding independently to bass, mid, and treble with a beat shockwave.
   - **Dual-Ear Sound Waves**: Concentric acoustic ripples, radial EQ bars, and notes radiating from both ears.
   - **Floating Colorful Notes**: Rainbow neon musical notes (`♪ ♫ ♬ ♩ ✦`) drifting upward around the character on every beat.
-- **Decoupled Controls**: Independent sliders for **Particle Region Size**, **Response Intensity**, **Bloom Glow Intensity**, **Neon Rainbow Flow**, and custom accent color.
+- **Decoupled Controls & Tempo-Locked Head Sway**: Independent sliders for **Particle Region Size**, **Response Intensity**, **Music Head Sway Intensity** (real-time beat/BPM tempo tracking while actively typing or mousing), **Bloom Glow Intensity**, **Neon Rainbow Flow**, and custom accent color.
 - **Unified Idle Timer (6 Dances / Sleep)**: After the configured idle timeout, the buddy automatically cycles through **6 listening dances** when audio is playing (Hands-Up Cheer / DJ Scratch / Desk Drumming / Clap Beat / Conductor / Arm Sway) or drifts into a cozy **`Zzz` sleep** when silent — returning immediately on any key or mouse input.
 
 ### Windows Desktop Experience & Bilingual UI

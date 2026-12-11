@@ -11,8 +11,11 @@ interface HandStrikeState {
   currentPos: THREE.Vector3;
   targetPos: THREE.Vector3;
   strikeTimer: number;
+  strikeDuration: number;
   activeHold: boolean;
   lastKeyAt: number;
+  typingActivity: number;
+  recentPresses: number[];
 }
 
 export class AvatarController {
@@ -24,6 +27,7 @@ export class AvatarController {
   private elapsed = 0;
   private privacyMode = false;
   private preventHeadLookDown = true;
+  private musicHeadSway = 1.0;
   private privacyToggleSide: ScreenSide = "screenLeft";
   private pressedKeySide = new Map<string, ScreenSide>();
 
@@ -37,8 +41,14 @@ export class AvatarController {
   private blinkCooldown = 2.6;
   private blinkPhase = -1;
 
-  // Rhythm bounce when typing & smooth blend for 5-move listening choreography
+  // Rhythm bounce & typing-speed-coupled hand swing tracking
   private typingEnergy = 0;
+  private recentKeyTimes: number[] = [];
+  private lastKeyDownAt = -10;
+  private smoothTypingKps = 0;
+  private typingSpeedNorm = 0;
+  private typingSwingPhase = 0;
+
   private listeningBlend = 0;
   private smoothListenTargetL = new THREE.Vector3();
   private smoothListenTargetR = new THREE.Vector3();
@@ -75,15 +85,21 @@ export class AvatarController {
       currentPos: homeL.clone(),
       targetPos: homeL.clone(),
       strikeTimer: 0,
+      strikeDuration: 0.14,
       activeHold: false,
       lastKeyAt: -10,
+      typingActivity: 0,
+      recentPresses: [],
     };
     this.screenRightHand = {
       currentPos: homeR.clone(),
       targetPos: homeR.clone(),
       strikeTimer: 0,
+      strikeDuration: 0.14,
       activeHold: false,
       lastKeyAt: -10,
+      typingActivity: 0,
+      recentPresses: [],
     };
 
     this.musicEarEffect.attachToAvatar(avatar);
@@ -150,6 +166,10 @@ export class AvatarController {
 
   public setPreventHeadLookDown(prevent: boolean): void {
     this.preventHeadLookDown = prevent;
+  }
+
+  public setMusicHeadSway(intensity: number): void {
+    this.musicHeadSway = THREE.MathUtils.clamp(intensity, 0, 2.5);
   }
 
   public setSleepTimeout(secs: number): void {
@@ -246,7 +266,24 @@ export class AvatarController {
       return;
     }
 
+    const isAutoRepeat = this.pressedKeySide.has(code);
+    if (isAutoRepeat) {
+      return;
+    }
+
     this.typingEnergy = Math.min(1.0, this.typingEnergy + 0.38);
+
+    // Track real-time typing speed (sliding window + instant inter-key burst)
+    const iki = this.elapsed - this.lastKeyDownAt;
+    this.lastKeyDownAt = this.elapsed;
+    this.recentKeyTimes.push(this.elapsed);
+    while (this.recentKeyTimes.length > 0 && this.elapsed - this.recentKeyTimes[0] > 1.6) {
+      this.recentKeyTimes.shift();
+    }
+    if (iki > 0.025 && iki < 1.5) {
+      const instKps = Math.min(16, 1 / iki);
+      this.smoothTypingKps = Math.max(this.smoothTypingKps, instKps * 0.55);
+    }
 
     const mouseSide = this.desk.getMouseScreenSide();
     const keyboardOnlySide: ScreenSide = mouseSide === "screenLeft" ? "screenRight" : "screenLeft";
@@ -282,9 +319,16 @@ export class AvatarController {
     const handState = this.getHandState(side);
     targetPos.y += this.avatar.pawClearanceY;
     handState.targetPos.copy(targetPos);
-    handState.strikeTimer = 0.14;
+    const strikeDur = THREE.MathUtils.lerp(0.145, 0.068, this.typingSpeedNorm);
+    handState.strikeDuration = strikeDur;
+    handState.strikeTimer = strikeDur;
     handState.activeHold = true;
     handState.lastKeyAt = this.elapsed;
+    handState.typingActivity = 1.0;
+    handState.recentPresses.push(this.elapsed);
+    while (handState.recentPresses.length > 0 && this.elapsed - handState.recentPresses[0] > 1.4) {
+      handState.recentPresses.shift();
+    }
   }
 
   public onMouseMove(dx: number, dy: number, nx: number, ny: number, wheel: number): void {
@@ -299,7 +343,9 @@ export class AvatarController {
     this.stateMachine.onMouseButton(button, pressed);
     if (pressed) {
       const mouseSide = this.desk.getMouseScreenSide();
-      this.getHandState(mouseSide).strikeTimer = 0.09;
+      const hand = this.getHandState(mouseSide);
+      hand.strikeDuration = 0.09;
+      hand.strikeTimer = 0.09;
     }
   }
 
@@ -319,7 +365,37 @@ export class AvatarController {
     const state = this.stateMachine.update(dt);
     this.typingEnergy = Math.max(0, this.typingEnergy - dt * 1.8);
 
-    // Smooth blend into/out of "hands cupping headphones" listening pose
+    // Update live typing speed (KPS) & speed-coupled hand oscillation phase
+    while (this.recentKeyTimes.length > 0 && this.elapsed - this.recentKeyTimes[0] > 1.6) {
+      this.recentKeyTimes.shift();
+    }
+    const sinceLastKey = this.elapsed - this.lastKeyDownAt;
+    const windowKps = this.recentKeyTimes.length / 1.6;
+    const targetKps = sinceLastKey > 0.75 ? 0 : sinceLastKey < 0.35 ? windowKps * 1.25 : windowKps;
+    const kpsRate = targetKps > this.smoothTypingKps ? 12.0 : 3.4;
+    this.smoothTypingKps = THREE.MathUtils.lerp(
+      this.smoothTypingKps,
+      targetKps,
+      1 - Math.exp(-kpsRate * dt)
+    );
+    this.typingSpeedNorm = THREE.MathUtils.clamp(this.smoothTypingKps / 10.5, 0, 1);
+    const swingAngularVel = Math.min(34.0, 5.2 + this.smoothTypingKps * 2.55);
+    this.typingSwingPhase += dt * swingAngularVel;
+
+    for (const hand of [this.screenLeftHand, this.screenRightHand]) {
+      while (hand.recentPresses.length > 0 && this.elapsed - hand.recentPresses[0] > 1.4) {
+        hand.recentPresses.shift();
+      }
+      if (state === "SLEEPING" || state === "LISTENING") {
+        hand.typingActivity = Math.max(0, hand.typingActivity - dt * 5.0);
+      } else if (this.elapsed - hand.lastKeyAt < 0.32) {
+        hand.typingActivity = THREE.MathUtils.lerp(hand.typingActivity, 1.0, 1 - Math.exp(-16 * dt));
+      } else {
+        hand.typingActivity = Math.max(0, hand.typingActivity - dt * 2.8);
+      }
+    }
+
+    // Smooth blend into/out of listening choreography pose
     const targetListening = state === "LISTENING" ? 1.0 : 0.0;
     const listenRate = targetListening > this.listeningBlend ? 4.8 : 13.0;
     this.listeningBlend = THREE.MathUtils.lerp(
@@ -328,13 +404,40 @@ export class AvatarController {
       1 - Math.exp(-listenRate * dt)
     );
 
-    // 1. Breathing + typing rhythm + expressive music groove when listening
+    // 1. Breathing + speed-coupled typing bounce + beat-tempo-driven music head/body sway
     const breath = Math.sin(this.elapsed * 2.3) * 0.025;
-    const typingBob = Math.sin(this.elapsed * 18.0) * 0.018 * this.typingEnergy;
-    const grooveAmp = 1.0 + this.listeningBlend * 1.25;
-    const musicGroove =
-      music.active && state !== "SLEEPING"
-        ? Math.sin(this.elapsed * 6.4) * (0.03 + music.bass * 0.055) * grooveAmp
+    const typingBob =
+      Math.sin(this.typingSwingPhase) *
+      (0.012 + this.typingSpeedNorm * 0.026) *
+      this.typingEnergy;
+
+    const hasMusicMotion = music.active && state !== "SLEEPING";
+    const swayGain = this.musicHeadSway;
+    const activeGrooveMul =
+      state === "LISTENING"
+        ? (0.45 + swayGain * 0.95) * (1.0 + this.listeningBlend * 0.55)
+        : state === "PETTING"
+          ? swayGain * 0.25
+          : swayGain;
+
+    // Head-sway frequency tracks detected music beat tempo (music.beatPhase); amplitude scales with musicHeadSway
+    const rhythmSwayWave = Math.sin(music.beatPhase * 0.5);
+    const rhythmNodWave = Math.abs(Math.sin(music.beatPhase));
+    const beatAccent = music.beatPulse * 0.045;
+    const musicEnergyAmp = 0.038 + music.bass * 0.072 + music.level * 0.025 + beatAccent;
+
+    const musicGroove = hasMusicMotion
+      ? THREE.MathUtils.clamp(rhythmSwayWave * musicEnergyAmp * activeGrooveMul, -0.34, 0.34)
+      : 0;
+    const musicYawSway =
+      hasMusicMotion && state !== "PETTING"
+        ? THREE.MathUtils.clamp(
+            Math.sin(music.beatPhase * 0.5 + 0.35) *
+              (0.022 + music.level * 0.048 + beatAccent * 0.5) *
+              activeGrooveMul,
+            -0.28,
+            0.28
+          )
         : 0;
     const sleepDroop = state === "SLEEPING" && !this.preventHeadLookDown ? 0.22 : 0;
     const sleepSideTilt = state === "SLEEPING" && this.preventHeadLookDown ? 0.14 : 0;
@@ -343,7 +446,7 @@ export class AvatarController {
       this.tempEuler.set(
         breath + sleepDroop * 0.65,
         0,
-        Math.sin(this.elapsed * 1.1) * 0.015 + musicGroove * 0.72 + sleepSideTilt * 0.25
+        Math.sin(this.elapsed * 1.1) * 0.015 + musicGroove * 0.55 + sleepSideTilt * 0.25
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.spine.quaternion.copy(this.avatar.restSpineQuat).multiply(this.tempQuat);
@@ -354,9 +457,9 @@ export class AvatarController {
     let targetGazeY = this.cursorNY;
 
     if (state === "LISTENING") {
-      // Gently sway head left-right enjoying the music (keep chin slightly lifted)
-      targetGazeX = Math.sin(this.elapsed * 3.2) * 0.36;
-      targetGazeY = -0.18 + Math.sin(this.elapsed * 6.4) * 0.08;
+      // Gently sway head left-right enjoying the music at detected tempo (keep chin slightly lifted)
+      targetGazeX = Math.sin(music.beatPhase * 0.5) * 0.36;
+      targetGazeY = -0.18 + Math.sin(music.beatPhase) * 0.08;
     } else if (state === "IDLE") {
       targetGazeX = Math.sin(this.elapsed * 0.55) * 0.35;
       targetGazeY = -0.06 + Math.sin(this.elapsed * 0.38) * 0.08;
@@ -377,13 +480,13 @@ export class AvatarController {
     const pitchGazeY = this.preventHeadLookDown ? Math.min(0, this.smoothGazeY) : this.smoothGazeY;
 
     if (this.avatar.chest) {
-      const chestPitch = typingBob + sleepDroop * 0.4 + Math.abs(musicGroove) * 0.25;
+      const chestPitch = typingBob + sleepDroop * 0.4 + Math.abs(musicGroove) * 0.22;
       this.tempEuler.set(
         this.preventHeadLookDown ? Math.min(0.02, chestPitch) : chestPitch,
-        this.smoothGazeX * 0.12,
+        this.smoothGazeX * 0.12 + musicYawSway * 0.2,
         state === "PETTING"
           ? Math.sin(this.elapsed * 4.5) * 0.04
-          : musicGroove * 0.55 + sleepSideTilt * 0.3
+          : musicGroove * 0.52 + sleepSideTilt * 0.3
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.chest.quaternion.copy(this.avatar.restChestQuat).multiply(this.tempQuat);
@@ -393,8 +496,8 @@ export class AvatarController {
       const neckPitch = pitchGazeY * 0.12 + sleepDroop * 0.45;
       this.tempEuler.set(
         this.preventHeadLookDown ? Math.min(0, neckPitch) : neckPitch,
-        this.smoothGazeX * 0.16,
-        musicGroove * 0.42 + sleepSideTilt * 0.35
+        this.smoothGazeX * 0.16 + musicYawSway * 0.35,
+        musicGroove * 0.45 + sleepSideTilt * 0.35
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.neck.quaternion.copy(this.avatar.restNeckQuat).multiply(this.tempQuat);
@@ -408,8 +511,12 @@ export class AvatarController {
           ? -Math.abs(Math.sin(this.elapsed * 14)) * 0.05 * this.stateMachine.happyBoost
           : 0;
       const musicNod =
-        music.active && state !== "SLEEPING" && state !== "PETTING"
-          ? -Math.abs(Math.sin(this.elapsed * 6.4)) * (0.04 + music.bass * 0.065) * grooveAmp
+        hasMusicMotion && state !== "PETTING"
+          ? -THREE.MathUtils.clamp(
+              (rhythmNodWave * (0.04 + music.bass * 0.075) + beatAccent * 0.85) * activeGrooveMul,
+              0,
+              0.34
+            )
           : 0;
       let headPitch = pitchGazeY * 0.22 + sleepDroop * 0.55 + petNod + happyNod + musicNod;
       if (this.preventHeadLookDown) {
@@ -417,8 +524,8 @@ export class AvatarController {
       }
       this.tempEuler.set(
         headPitch,
-        this.smoothGazeX * 0.32,
-        petTilt + musicGroove * 0.85 + sleepSideTilt
+        this.smoothGazeX * 0.32 + musicYawSway,
+        THREE.MathUtils.clamp(petTilt + musicGroove * 1.08 + sleepSideTilt, -0.46, 0.46)
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.head.quaternion.copy(this.avatar.restHeadQuat).multiply(this.tempQuat);
@@ -468,10 +575,12 @@ export class AvatarController {
     updateHandTarget("screenLeft", homeL);
     updateHandTarget("screenRight", homeR);
 
-    // Interpolate desk hand positions
-    const handLerp = 1 - Math.exp(-26 * dt);
-    this.stepHand(this.screenLeftHand, dt, handLerp, mouseSide === "screenLeft" && mouseLocked);
-    this.stepHand(this.screenRightHand, dt, handLerp, mouseSide === "screenRight" && mouseLocked);
+    // Interpolate desk hand positions (responsiveness & rhythmic swing scale with live typing speed!)
+    const handLerp = 1 - Math.exp(-(24 + this.typingSpeedNorm * 22) * dt);
+    const leftIsMouseGrip = mouseSide === "screenLeft" && mouseLocked;
+    const rightIsMouseGrip = mouseSide === "screenRight" && mouseLocked;
+    this.stepHand(this.screenLeftHand, dt, handLerp, leftIsMouseGrip, 0);
+    this.stepHand(this.screenRightHand, dt, handLerp, rightIsMouseGrip, Math.PI);
 
     // 5. Solve Two-Bone IK (with hands-on-headphones listening pose blend + anti-clipping guard)
     this.avatar.root.updateWorldMatrix(true, true);
@@ -506,8 +615,8 @@ export class AvatarController {
       const earWorldR = new THREE.Vector3(earOff.x, earOff.y, earOff.z).applyMatrix4(
         earParent.matrixWorld
       );
-      const beat = Math.sin(this.elapsed * 6.4);
-      const beatCos = Math.cos(this.elapsed * 6.4);
+      const beat = Math.sin(music.beatPhase);
+      const beatCos = Math.cos(music.beatPhase);
       const bassAmp = 0.55 + music.bass * 0.9;
       const move: ListeningMove = this.stateMachine.listeningMove;
 
@@ -629,6 +738,8 @@ export class AvatarController {
       return safe;
     };
 
+    const deskWeight = 1 - this.listeningBlend;
+
     if (this.avatar.screenLeftArm) {
       const shoulderL = new THREE.Vector3();
       this.avatar.screenLeftArm.upperArm.getWorldPosition(shoulderL);
@@ -637,18 +748,31 @@ export class AvatarController {
         this.listeningBlend > 0.005
           ? deskTargetL.lerp(this.smoothListenTargetL, this.listeningBlend)
           : deskTargetL;
-      const poleY = THREE.MathUtils.lerp(
-        shoulderL.y - 0.04,
-        shoulderL.y + poleOffsetYL,
-        this.listeningBlend
-      );
+      const actL = leftIsMouseGrip ? 0 : this.screenLeftHand.typingActivity * deskWeight;
+      const phaseL = this.typingSwingPhase;
+      const elbowSwingYL = Math.sin(phaseL) * (0.035 + this.typingSpeedNorm * 0.14) * actL;
+      const elbowSwingXL = -Math.abs(Math.cos(phaseL)) * (0.02 + this.typingSpeedNorm * 0.08) * actL;
+      const poleY =
+        THREE.MathUtils.lerp(shoulderL.y - 0.04, shoulderL.y + poleOffsetYL, this.listeningBlend) +
+        elbowSwingYL;
       const poleZ = THREE.MathUtils.lerp(
         shoulderL.z + 0.36,
         shoulderL.z + poleOffsetZL,
         this.listeningBlend
       );
-      this.poleLeft.set(shoulderL.x - 0.95, poleY, poleZ);
+      this.poleLeft.set(shoulderL.x - 0.95 + elbowSwingXL, poleY, poleZ);
       solveTwoBoneIK(this.avatar.screenLeftArm, finalTargetL, this.poleLeft, torsoGuard);
+
+      if (actL > 0.01) {
+        const wristRock = (0.04 + this.typingSpeedNorm * 0.16) * actL;
+        this.tempEuler.set(
+          Math.sin(phaseL * 2) * wristRock * 0.65,
+          0,
+          Math.cos(phaseL) * wristRock
+        );
+        this.tempQuat.setFromEuler(this.tempEuler);
+        this.avatar.screenLeftArm.hand.quaternion.multiply(this.tempQuat);
+      }
     }
 
     if (this.avatar.screenRightArm) {
@@ -659,18 +783,31 @@ export class AvatarController {
         this.listeningBlend > 0.005
           ? deskTargetR.lerp(this.smoothListenTargetR, this.listeningBlend)
           : deskTargetR;
-      const poleY = THREE.MathUtils.lerp(
-        shoulderR.y - 0.04,
-        shoulderR.y + poleOffsetYR,
-        this.listeningBlend
-      );
+      const actR = rightIsMouseGrip ? 0 : this.screenRightHand.typingActivity * deskWeight;
+      const phaseR = this.typingSwingPhase + Math.PI;
+      const elbowSwingYR = Math.sin(phaseR) * (0.035 + this.typingSpeedNorm * 0.14) * actR;
+      const elbowSwingXR = Math.abs(Math.cos(phaseR)) * (0.02 + this.typingSpeedNorm * 0.08) * actR;
+      const poleY =
+        THREE.MathUtils.lerp(shoulderR.y - 0.04, shoulderR.y + poleOffsetYR, this.listeningBlend) +
+        elbowSwingYR;
       const poleZ = THREE.MathUtils.lerp(
         shoulderR.z + 0.36,
         shoulderR.z + poleOffsetZR,
         this.listeningBlend
       );
-      this.poleRight.set(shoulderR.x + 0.95, poleY, poleZ);
+      this.poleRight.set(shoulderR.x + 0.95 + elbowSwingXR, poleY, poleZ);
       solveTwoBoneIK(this.avatar.screenRightArm, finalTargetR, this.poleRight, torsoGuard);
+
+      if (actR > 0.01) {
+        const wristRock = (0.04 + this.typingSpeedNorm * 0.16) * actR;
+        this.tempEuler.set(
+          Math.sin(phaseR * 2) * wristRock * 0.65,
+          0,
+          Math.cos(phaseR) * wristRock
+        );
+        this.tempQuat.setFromEuler(this.tempEuler);
+        this.avatar.screenRightArm.hand.quaternion.multiply(this.tempQuat);
+      }
     }
 
     // 6. Floating Zzz particles when sleeping
@@ -681,21 +818,45 @@ export class AvatarController {
     hand: HandStrikeState,
     dt: number,
     lerpFactor: number,
-    isMouseGrip: boolean
+    isMouseGrip: boolean,
+    phaseOffset: number
   ): void {
     hand.strikeTimer = Math.max(0, hand.strikeTimer - dt);
+    const dur = Math.max(0.04, hand.strikeDuration);
     const arcLift = isMouseGrip
       ? hand.strikeTimer > 0
-        ? -Math.sin((hand.strikeTimer / 0.09) * Math.PI) * 0.012
+        ? -Math.sin((hand.strikeTimer / dur) * Math.PI) * 0.012
         : 0
       : hand.strikeTimer > 0
-        ? Math.sin((hand.strikeTimer / 0.14) * Math.PI) * 0.055
+        ? Math.sin((hand.strikeTimer / dur) * Math.PI) * (0.048 + this.typingSpeedNorm * 0.022)
         : 0;
-    const pressDip = !isMouseGrip && hand.activeHold && hand.strikeTimer <= 0.04 ? -0.015 : 0;
+    const pressDip = !isMouseGrip && hand.activeHold && hand.strikeTimer <= 0.03 ? -0.014 : 0;
 
-    hand.currentPos.x = THREE.MathUtils.lerp(hand.currentPos.x, hand.targetPos.x, lerpFactor);
-    hand.currentPos.z = THREE.MathUtils.lerp(hand.currentPos.z, hand.targetPos.z, lerpFactor);
-    const desiredY = hand.targetPos.y + arcLift + pressDip;
+    // Speed-coupled rhythmic hand sway while typing (scales in both frequency & amplitude with KPS)
+    let swayX = 0;
+    let swayY = 0;
+    let swayZ = 0;
+    if (!isMouseGrip && hand.typingActivity > 0.005) {
+      const handPhase = this.typingSwingPhase + phaseOffset;
+      const handKpsNorm = THREE.MathUtils.clamp(hand.recentPresses.length / 7.5, 0, 1);
+      const speed = Math.max(this.typingSpeedNorm, handKpsNorm * 0.85);
+      const act = hand.typingActivity;
+      swayY = Math.abs(Math.sin(handPhase)) * (0.015 + speed * 0.048) * act;
+      swayX = Math.sin(handPhase) * (0.008 + speed * 0.032) * act;
+      swayZ = Math.cos(handPhase) * (0.005 + speed * 0.022) * act;
+    }
+
+    hand.currentPos.x = THREE.MathUtils.lerp(
+      hand.currentPos.x,
+      hand.targetPos.x + swayX,
+      lerpFactor
+    );
+    hand.currentPos.z = THREE.MathUtils.lerp(
+      hand.currentPos.z,
+      hand.targetPos.z + swayZ,
+      lerpFactor
+    );
+    const desiredY = hand.targetPos.y + arcLift + swayY + pressDip;
     hand.currentPos.y = THREE.MathUtils.lerp(hand.currentPos.y, desiredY, lerpFactor);
   }
 

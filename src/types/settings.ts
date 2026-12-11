@@ -28,6 +28,8 @@ export interface AppSettings {
   audioReactive: boolean;
   /** Audio response intensity / beat sensitivity (does not expand effect area) */
   audioSensitivity: number;
+  /** Music rhythm head-sway intensity while actively operating [0..2.5] */
+  musicHeadSway: number;
   /** Spatial area scale of the music particle region [0.6..1.6] */
   musicEffectScale: number;
   musicEffectStyle: MusicEffectStyle;
@@ -70,6 +72,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mouseColor: "#F5F3EE",
   audioReactive: true,
   audioSensitivity: 1.0,
+  musicHeadSway: 1.0,
   musicEffectScale: 1.0,
   musicEffectStyle: "back_halo",
   musicBloomIntensity: 1.4,

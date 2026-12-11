@@ -82,6 +82,7 @@ async function bootstrap(): Promise<void> {
       s.musicBloomIntensity,
       s.musicRainbowMode
     );
+    controller.setMusicHeadSway(s.musicHeadSway);
     controller.setHeadphonesVisible(s.showHeadphones);
     controller.setAppearanceColors(
       s.furColorTop,

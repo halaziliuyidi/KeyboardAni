@@ -78,6 +78,7 @@ export interface TranslationBundle {
   lblMusicRainbow: string;
   lblMusicScale: string;
   lblAudioSens: string;
+  lblMusicHeadSway: string;
   lblBloom: string;
   // Tab 3: Input
   secInputTitle: string;
@@ -185,6 +186,7 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationBundle> = {
     lblMusicRainbow: "霓虹多彩流光模式",
     lblMusicScale: "粒子区域大小",
     lblAudioSens: "响应强度（灵敏度）",
+    lblMusicHeadSway: "音乐摇头幅度（操作时）",
     lblBloom: "Bloom 霓虹辉光强度",
     secInputTitle: "键盘与鼠标同步",
     lblKbLayout: "机械键盘布局",
@@ -287,6 +289,7 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationBundle> = {
     lblMusicRainbow: "Neon Rainbow Flow",
     lblMusicScale: "Particle Region Size",
     lblAudioSens: "Response Intensity",
+    lblMusicHeadSway: "Music Head Sway Intensity",
     lblBloom: "Bloom Glow Intensity",
     secInputTitle: "Keyboard & Mouse Sync",
     lblKbLayout: "Mechanical Keyboard Layout",

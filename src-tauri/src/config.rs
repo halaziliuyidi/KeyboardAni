@@ -26,6 +26,7 @@ pub struct AppSettings {
     pub mouse_color: String,
     pub audio_reactive: bool,
     pub audio_sensitivity: f32,
+    pub music_head_sway: f32,
     pub music_effect_scale: f32,
     pub music_effect_style: String,
     pub music_bloom_intensity: f32,
@@ -65,6 +66,7 @@ impl Default for AppSettings {
             mouse_color: "#F5F3EE".to_string(),
             audio_reactive: true,
             audio_sensitivity: 1.0,
+            music_head_sway: 1.0,
             music_effect_scale: 1.0,
             music_effect_style: "back_halo".to_string(),
             music_bloom_intensity: 1.4,
@@ -102,6 +104,7 @@ impl AppSettings {
         self.scale = self.scale.clamp(0.5, 1.6);
         self.opacity = self.opacity.clamp(0.2, 1.0);
         self.audio_sensitivity = self.audio_sensitivity.clamp(0.3, 2.5);
+        self.music_head_sway = self.music_head_sway.clamp(0.0, 2.5);
         self.music_effect_scale = self.music_effect_scale.clamp(0.6, 1.6);
         self.music_bloom_intensity = self.music_bloom_intensity.clamp(0.4, 2.2);
         self.sleep_timeout_secs = self.sleep_timeout_secs.clamp(3, 3600);

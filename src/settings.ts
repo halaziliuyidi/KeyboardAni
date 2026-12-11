@@ -76,6 +76,8 @@ const optMusicBloom = document.getElementById("opt-music-bloom") as HTMLInputEle
 const valBloom = document.getElementById("val-bloom") as HTMLOutputElement;
 const optAudioSens = document.getElementById("opt-audio-sens") as HTMLInputElement;
 const valAudioSens = document.getElementById("val-audio-sens") as HTMLOutputElement;
+const optHeadSway = document.getElementById("opt-head-sway") as HTMLInputElement;
+const valHeadSway = document.getElementById("val-head-sway") as HTMLOutputElement;
 
 const optLanguage = document.getElementById("opt-language") as HTMLSelectElement;
 const optScale = document.getElementById("opt-scale") as HTMLInputElement;
@@ -198,6 +200,8 @@ function syncUI(s: AppSettings): void {
   valBloom.textContent = `${Math.round(current.musicBloomIntensity * 100)}%`;
   optAudioSens.value = String(current.audioSensitivity);
   valAudioSens.textContent = `${Math.round(current.audioSensitivity * 100)}%`;
+  optHeadSway.value = String(current.musicHeadSway);
+  valHeadSway.textContent = `${Math.round(current.musicHeadSway * 100)}%`;
 
   optLanguage.value = current.language;
   optScale.value = String(current.scale);
@@ -411,6 +415,12 @@ async function init(): Promise<void> {
     const v = Number(optAudioSens.value);
     valAudioSens.textContent = `${Math.round(v * 100)}%`;
     void patch({ audioSensitivity: v });
+  });
+
+  optHeadSway.addEventListener("input", () => {
+    const v = Number(optHeadSway.value);
+    valHeadSway.textContent = `${Math.round(v * 100)}%`;
+    void patch({ musicHeadSway: v });
   });
 
   optLanguage.addEventListener("change", () => {

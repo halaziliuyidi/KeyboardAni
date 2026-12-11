@@ -3,6 +3,19 @@ import type { RiggedAvatar } from "../avatar/SkeletonAdapter";
 import type { AudioLevelEvent } from "../types/input";
 import type { MusicEffectStyle } from "../types/settings";
 
+export interface MusicEnergySnapshot {
+  level: number;
+  bass: number;
+  treble: number;
+  active: boolean;
+  /** Estimated music tempo in beats per second (Hz), clamped to [0.9, 3.4] (~54-204 BPM) */
+  beatHz: number;
+  /** Continuous phase in radians advancing locked to the detected beat tempo */
+  beatPhase: number;
+  /** Decaying [0..1] onset punch triggered on rhythmic hits */
+  beatPulse: number;
+}
+
 interface BloomRingPair {
   group: THREE.Group;
   coreMat: THREE.MeshBasicMaterial;
@@ -186,6 +199,17 @@ export class MusicEarEffect {
   private smoothTreble = 0;
   private smoothLeft = 0;
   private smoothRight = 0;
+
+  // Real-time beat/tempo tracker (onset + median IBI + smooth PLL)
+  private fastEnergyEnv = 0;
+  private slowEnergyEnv = 0;
+  private prevOnsetFlux = 0;
+  private sinceLastBeat = 0;
+  private beatIntervals: number[] = [];
+  private estimatedBeatHz = 1.65;
+  private beatPhase = 0;
+  private beatPulse = 0;
+
   private targetAudio: AudioLevelEvent = {
     level: 0,
     bass: 0,
@@ -684,11 +708,15 @@ export class MusicEarEffect {
     this.targetAudio = ev;
   }
 
-  public getCurrentEnergy(): { level: number; bass: number; active: boolean } {
+  public getCurrentEnergy(): MusicEnergySnapshot {
     return {
       level: this.smoothLevel,
       bass: this.smoothBass,
+      treble: this.smoothTreble,
       active: this.enabled && (this.smoothLevel > 0.02 || this.smoothBass > 0.02),
+      beatHz: this.estimatedBeatHz,
+      beatPhase: this.beatPhase,
+      beatPulse: this.beatPulse,
     };
   }
 
@@ -713,6 +741,70 @@ export class MusicEarEffect {
     this.smoothRight = blend(this.smoothRight, targetR);
 
     const active = this.enabled && (this.smoothLevel > 0.015 || this.smoothBass > 0.015);
+
+    // Real-time onset & tempo estimation so head swaying frequency tracks music rhythm!
+    const instantRhythm = targetBass * 0.72 + targetLevel * 0.28;
+    this.fastEnergyEnv += (instantRhythm - this.fastEnergyEnv) * (1 - Math.exp(-20 * dt));
+    this.slowEnergyEnv += (instantRhythm - this.slowEnergyEnv) * (1 - Math.exp(-2.4 * dt));
+    const onsetFlux = this.fastEnergyEnv - this.slowEnergyEnv;
+
+    if (active) {
+      this.sinceLastBeat += dt;
+      this.beatPulse = Math.max(0, this.beatPulse - dt * 4.2);
+
+      const threshold = 0.036 + this.slowEnergyEnv * 0.14;
+      if (
+        onsetFlux > threshold &&
+        this.fastEnergyEnv > 0.12 &&
+        onsetFlux >= this.prevOnsetFlux &&
+        this.sinceLastBeat >= 0.26
+      ) {
+        const ibi = this.sinceLastBeat;
+        this.sinceLastBeat = 0;
+        this.beatPulse = Math.min(1.0, Math.max(this.beatPulse, 0.45 + targetBass * 0.65));
+
+        if (ibi <= 1.45) {
+          let folded = ibi;
+          while (folded < 0.3) folded *= 2;
+          while (folded > 0.98) folded *= 0.5;
+          this.beatIntervals.push(folded);
+          if (this.beatIntervals.length > 7) {
+            this.beatIntervals.shift();
+          }
+          const sorted = [...this.beatIntervals].sort((a, b) => a - b);
+          const medianIbi = sorted[Math.floor(sorted.length / 2)];
+          const targetHz = THREE.MathUtils.clamp(1 / medianIbi, 0.9, 3.4);
+          this.estimatedBeatHz = THREE.MathUtils.lerp(this.estimatedBeatHz, targetHz, 0.32);
+        }
+
+        // Smooth PLL pull toward beat peak (PI/2) so swaying locks cleanly without snapping
+        const twoPi = Math.PI * 2;
+        const wrapped = ((this.beatPhase % twoPi) + twoPi) % twoPi;
+        let phaseErr = Math.PI * 0.5 - wrapped;
+        if (phaseErr > Math.PI) phaseErr -= twoPi;
+        if (phaseErr < -Math.PI) phaseErr += twoPi;
+        this.beatPhase += phaseErr * 0.16;
+      } else if (this.sinceLastBeat > 1.75) {
+        // Fallback for smooth/ambient passages without crisp percussive onsets
+        const energyTempoHz = THREE.MathUtils.clamp(
+          1.05 + this.smoothLevel * 0.65 + this.smoothTreble * 0.55,
+          0.95,
+          2.4
+        );
+        this.estimatedBeatHz = THREE.MathUtils.lerp(
+          this.estimatedBeatHz,
+          energyTempoHz,
+          1 - Math.exp(-1.5 * dt)
+        );
+      }
+
+      this.beatPhase += dt * Math.PI * 2 * this.estimatedBeatHz;
+    } else {
+      this.beatPulse = Math.max(0, this.beatPulse - dt * 5.0);
+      this.sinceLastBeat = Math.min(2.0, this.sinceLastBeat + dt);
+    }
+    this.prevOnsetFlux = onsetFlux;
+
     const showEars = active && this.style === "ear_waves";
     const showHalo = active && this.style === "back_halo";
     const showBodyNotes = this.enabled && this.style === "body_notes";
