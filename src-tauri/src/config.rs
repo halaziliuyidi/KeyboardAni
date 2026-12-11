@@ -13,6 +13,7 @@ pub struct AppSettings {
     pub always_on_top: bool,
     pub auto_start: bool,
     pub click_through_locked: bool,
+    pub prevent_head_look_down: bool,
     pub privacy_mode: bool,
     pub show_key_labels: bool,
     pub show_floating_key_chars: bool,
@@ -24,6 +25,7 @@ pub struct AppSettings {
     pub mouse_color: String,
     pub audio_reactive: bool,
     pub audio_sensitivity: f32,
+    pub music_effect_scale: f32,
     pub music_effect_style: String,
     pub music_bloom_intensity: f32,
     pub music_rainbow_mode: bool,
@@ -49,6 +51,7 @@ impl Default for AppSettings {
             always_on_top: true,
             auto_start: false,
             click_through_locked: false,
+            prevent_head_look_down: true,
             privacy_mode: false,
             show_key_labels: true,
             show_floating_key_chars: true,
@@ -60,6 +63,7 @@ impl Default for AppSettings {
             mouse_color: "#F5F3EE".to_string(),
             audio_reactive: true,
             audio_sensitivity: 1.0,
+            music_effect_scale: 1.0,
             music_effect_style: "back_halo".to_string(),
             music_bloom_intensity: 1.4,
             music_rainbow_mode: true,
@@ -69,7 +73,7 @@ impl Default for AppSettings {
             headphone_color: "#1ED760".to_string(),
             music_particle_color: "#4CE8FF".to_string(),
             chroma_key: "none".to_string(),
-            sleep_timeout_secs: 180,
+            sleep_timeout_secs: 10,
             avatar_offset_y: 0.0,
             avatar_offset_z: 0.0,
             avatar_scale: 1.0,
@@ -96,8 +100,9 @@ impl AppSettings {
         self.scale = self.scale.clamp(0.5, 1.6);
         self.opacity = self.opacity.clamp(0.2, 1.0);
         self.audio_sensitivity = self.audio_sensitivity.clamp(0.3, 2.5);
+        self.music_effect_scale = self.music_effect_scale.clamp(0.6, 1.6);
         self.music_bloom_intensity = self.music_bloom_intensity.clamp(0.4, 2.2);
-        self.sleep_timeout_secs = self.sleep_timeout_secs.clamp(15, 3600);
+        self.sleep_timeout_secs = self.sleep_timeout_secs.clamp(3, 3600);
         self.avatar_offset_y = self.avatar_offset_y.clamp(-1.0, 1.0);
         self.avatar_offset_z = self.avatar_offset_z.clamp(-1.0, 1.0);
         self.avatar_scale = self.avatar_scale.clamp(0.4, 2.2);
@@ -117,7 +122,10 @@ impl AppSettings {
         ) {
             self.keyboard_theme = "retro".to_string();
         }
-        if !matches!(self.music_effect_style.as_str(), "back_halo" | "ear_waves") {
+        if !matches!(
+            self.music_effect_style.as_str(),
+            "back_halo" | "ear_waves" | "body_notes"
+        ) {
             self.music_effect_style = "back_halo".to_string();
         }
         if !matches!(

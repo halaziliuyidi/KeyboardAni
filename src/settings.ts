@@ -10,17 +10,25 @@ import {
 import {
   commitSettings,
   fetchSettings,
+  getAppVersion,
   isTauriEnv,
+  openExternalUrl,
+  previewWindowScale,
   quitApp,
   resetWindowPosition,
   subscribeSettingsChanged,
 } from "./bridge/tauriBridge";
+
+const tabsEl = document.getElementById("settings-tabs") as HTMLElement;
+const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab-btn"));
+const tabPanels = Array.from(document.querySelectorAll<HTMLDivElement>(".tab-panel"));
 
 const btnResetColors = document.getElementById("btn-reset-colors") as HTMLButtonElement;
 const btnResetPos = document.getElementById("btn-reset-pos") as HTMLButtonElement;
 const btnQuitApp = document.getElementById("btn-quit-app") as HTMLButtonElement;
 const furPresetsEl = document.getElementById("fur-presets") as HTMLDivElement;
 const deskPresetsEl = document.getElementById("desk-presets") as HTMLDivElement;
+const idlePresetsEl = document.getElementById("idle-presets") as HTMLDivElement;
 
 const optFurTop = document.getElementById("opt-fur-top") as HTMLInputElement;
 const optFurBottom = document.getElementById("opt-fur-bottom") as HTMLInputElement;
@@ -44,6 +52,7 @@ const optLayout = document.getElementById("opt-layout") as HTMLSelectElement;
 const optMirrorDesk = document.getElementById("opt-mirror-desk") as HTMLInputElement;
 const optKeyLabels = document.getElementById("opt-key-labels") as HTMLInputElement;
 const optFloatingChars = document.getElementById("opt-floating-chars") as HTMLInputElement;
+const optPreventLookDown = document.getElementById("opt-prevent-look-down") as HTMLInputElement;
 const optPrivacy = document.getElementById("opt-privacy") as HTMLInputElement;
 const optSleep = document.getElementById("opt-sleep") as HTMLInputElement;
 const valSleep = document.getElementById("val-sleep") as HTMLOutputElement;
@@ -51,6 +60,8 @@ const valSleep = document.getElementById("val-sleep") as HTMLOutputElement;
 const optAudioReactive = document.getElementById("opt-audio-reactive") as HTMLInputElement;
 const optMusicStyle = document.getElementById("opt-music-style") as HTMLSelectElement;
 const optMusicRainbow = document.getElementById("opt-music-rainbow") as HTMLInputElement;
+const optMusicScale = document.getElementById("opt-music-scale") as HTMLInputElement;
+const valMusicScale = document.getElementById("val-music-scale") as HTMLOutputElement;
 const optMusicBloom = document.getElementById("opt-music-bloom") as HTMLInputElement;
 const valBloom = document.getElementById("val-bloom") as HTMLOutputElement;
 const optAudioSens = document.getElementById("opt-audio-sens") as HTMLInputElement;
@@ -65,7 +76,50 @@ const optTopmost = document.getElementById("opt-topmost") as HTMLInputElement;
 const optAutoStart = document.getElementById("opt-autostart") as HTMLInputElement;
 const optLock = document.getElementById("opt-lock") as HTMLInputElement;
 
+const helpAppVersion = document.getElementById("help-app-version") as HTMLSpanElement;
+const btnOpenRepo = document.getElementById("btn-open-repo") as HTMLButtonElement;
+const btnCopyRepo = document.getElementById("btn-copy-repo") as HTMLButtonElement;
+
 let current: AppSettings = { ...DEFAULT_SETTINGS };
+let liveScaleInFlight = false;
+let pendingLiveScale: number | null = null;
+
+async function flushLiveScale(): Promise<void> {
+  if (liveScaleInFlight) return;
+  liveScaleInFlight = true;
+  try {
+    while (pendingLiveScale !== null) {
+      const target = pendingLiveScale;
+      pendingLiveScale = null;
+      await previewWindowScale(target);
+    }
+  } finally {
+    liveScaleInFlight = false;
+  }
+}
+
+function queueLiveScale(scale: number): void {
+  pendingLiveScale = scale;
+  void flushLiveScale();
+}
+
+function activateTab(tabId: string): void {
+  for (const btn of tabButtons) {
+    const isActive = btn.dataset.tab === tabId;
+    btn.classList.toggle("active", isActive);
+    btn.setAttribute("aria-selected", String(isActive));
+  }
+  for (const panel of tabPanels) {
+    panel.classList.toggle("active", panel.dataset.panel === tabId);
+  }
+}
+
+function formatIdleLabel(secs: number): string {
+  if (secs >= 60 && secs % 60 === 0) {
+    return `${secs / 60} 分钟 (${secs}s)`;
+  }
+  return `${secs}s`;
+}
 
 function syncUI(s: AppSettings): void {
   current = { ...DEFAULT_SETTINGS, ...s };
@@ -94,14 +148,17 @@ function syncUI(s: AppSettings): void {
   optMirrorDesk.checked = current.mirrorDesk;
   optKeyLabels.checked = current.showKeyLabels;
   optFloatingChars.checked = current.showFloatingKeyChars;
+  optPreventLookDown.checked = current.preventHeadLookDown;
   optPrivacy.checked = current.privacyMode;
 
-  optSleep.value = String(current.sleepTimeoutSecs);
-  valSleep.textContent = `${current.sleepTimeoutSecs}s`;
+  optSleep.value = String(Math.min(300, Math.max(3, current.sleepTimeoutSecs)));
+  valSleep.textContent = formatIdleLabel(current.sleepTimeoutSecs);
 
   optAudioReactive.checked = current.audioReactive;
   optMusicStyle.value = current.musicEffectStyle;
   optMusicRainbow.checked = current.musicRainbowMode;
+  optMusicScale.value = String(current.musicEffectScale);
+  valMusicScale.textContent = `${Math.round(current.musicEffectScale * 100)}%`;
   optMusicBloom.value = String(current.musicBloomIntensity);
   valBloom.textContent = `${Math.round(current.musicBloomIntensity * 100)}%`;
   optAudioSens.value = String(current.audioSensitivity);
@@ -133,9 +190,18 @@ async function patch(partial: Partial<AppSettings>): Promise<void> {
 
 async function init(): Promise<void> {
   syncUI(await fetchSettings());
+  const ver = await getAppVersion();
+  helpAppVersion.textContent = ver.startsWith("v") ? ver : `v${ver}`;
 
   await subscribeSettingsChanged((next) => {
     syncUI(next);
+  });
+
+  tabsEl.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".tab-btn");
+    if (btn?.dataset.tab) {
+      activateTab(btn.dataset.tab);
+    }
   });
 
   furPresetsEl.addEventListener("click", (e) => {
@@ -162,6 +228,15 @@ async function init(): Promise<void> {
         mouseColor: mouse,
         keyboardTheme: kb,
       });
+    }
+  });
+
+  idlePresetsEl.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".chip-btn");
+    if (!btn?.dataset.secs) return;
+    const secs = Number(btn.dataset.secs);
+    if (Number.isFinite(secs)) {
+      void patch({ sleepTimeoutSecs: secs });
     }
   });
 
@@ -256,13 +331,17 @@ async function init(): Promise<void> {
     void patch({ showFloatingKeyChars: optFloatingChars.checked });
   });
 
+  optPreventLookDown.addEventListener("change", () => {
+    void patch({ preventHeadLookDown: optPreventLookDown.checked });
+  });
+
   optPrivacy.addEventListener("change", () => {
     void patch({ privacyMode: optPrivacy.checked });
   });
 
   optSleep.addEventListener("input", () => {
     const secs = Number(optSleep.value);
-    valSleep.textContent = `${secs}s`;
+    valSleep.textContent = formatIdleLabel(secs);
     void patch({ sleepTimeoutSecs: secs });
   });
 
@@ -278,6 +357,12 @@ async function init(): Promise<void> {
     void patch({ musicRainbowMode: optMusicRainbow.checked });
   });
 
+  optMusicScale.addEventListener("input", () => {
+    const v = Number(optMusicScale.value);
+    valMusicScale.textContent = `${Math.round(v * 100)}%`;
+    void patch({ musicEffectScale: v });
+  });
+
   optMusicBloom.addEventListener("input", () => {
     const v = Number(optMusicBloom.value);
     valBloom.textContent = `${Math.round(v * 100)}%`;
@@ -291,10 +376,39 @@ async function init(): Promise<void> {
   });
 
   optScale.addEventListener("input", () => {
-    valScale.textContent = `${Math.round(Number(optScale.value) * 100)}%`;
+    const v = Number(optScale.value);
+    valScale.textContent = `${Math.round(v * 100)}%`;
+    current.scale = v;
+    queueLiveScale(v);
   });
   optScale.addEventListener("change", () => {
-    void patch({ scale: Number(optScale.value) });
+    const v = Number(optScale.value);
+    valScale.textContent = `${Math.round(v * 100)}%`;
+    void patch({ scale: v });
+  });
+
+  btnOpenRepo.addEventListener("click", () => {
+    const url = btnOpenRepo.dataset.url;
+    if (url) {
+      void openExternalUrl(url);
+    }
+  });
+
+  btnCopyRepo.addEventListener("click", async () => {
+    const url = btnCopyRepo.dataset.url;
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      btnCopyRepo.textContent = "已复制";
+      window.setTimeout(() => {
+        btnCopyRepo.textContent = "复制";
+      }, 1400);
+    } catch {
+      btnCopyRepo.textContent = "复制失败";
+      window.setTimeout(() => {
+        btnCopyRepo.textContent = "复制";
+      }, 1400);
+    }
   });
 
   optOpacity.addEventListener("input", () => {

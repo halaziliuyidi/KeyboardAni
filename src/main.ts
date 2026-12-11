@@ -50,11 +50,13 @@ async function bootstrap(): Promise<void> {
     deskScene.setChromaKey(s.chromaKey);
     deskScene.setOpacity(s.opacity);
     controller.setPrivacyMode(s.privacyMode);
+    controller.setPreventHeadLookDown(s.preventHeadLookDown);
     controller.setSleepTimeout(s.sleepTimeoutSecs);
     controller.setAudioOptions(
       s.audioReactive,
       s.musicEffectStyle,
       s.audioSensitivity,
+      s.musicEffectScale,
       s.musicBloomIntensity,
       s.musicRainbowMode
     );

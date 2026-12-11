@@ -79,6 +79,31 @@ export async function quitApp(): Promise<void> {
   }
 }
 
+export async function previewWindowScale(scale: number): Promise<void> {
+  if (isTauriEnv()) {
+    await invoke("preview_window_scale", { scale });
+  }
+}
+
+export async function getAppVersion(): Promise<string> {
+  if (isTauriEnv()) {
+    try {
+      return await invoke<string>("get_app_version");
+    } catch {
+      return "1.0.1";
+    }
+  }
+  return "1.0.1";
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isTauriEnv()) {
+    await invoke("open_external_url", { url });
+  } else {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+}
+
 export async function subscribeSettingsChanged(
   cb: (settings: AppSettings) => void
 ): Promise<UnlistenFn> {

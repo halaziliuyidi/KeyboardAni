@@ -21,9 +21,10 @@ const ALL_LISTENING_MOVES: ListeningMove[] = [
 
 export class PetStateMachine {
   public state: PetState = "IDLE";
+  /** Unified no-input idle timer shared identically by both LISTENING (music) and SLEEPING (quiet) */
   public idleSeconds = 0;
   public petting = false;
-  public sleepTimeoutSecs = 180;
+  public sleepTimeoutSecs = 10;
 
   /** Current auto-cycling listening dance move (6 distinct moves) */
   public listeningMove: ListeningMove = "cheer_wave";
@@ -87,9 +88,6 @@ export class PetStateMachine {
 
   public setAudioActive(active: boolean): void {
     this.audioActive = active;
-    if (active) {
-      this.idleSeconds = 0;
-    }
   }
 
   public isMouseHandLocked(): boolean {
@@ -117,8 +115,11 @@ export class PetStateMachine {
   public update(dt: number): PetState {
     this.elapsed += dt;
 
-    if (!this.petting && !this.audioActive) {
+    // Unified no-input clock: advances whenever user isn't petting or holding mouse buttons
+    if (!this.petting && this.mouseButtonsDown.size === 0) {
       this.idleSeconds += dt;
+    } else {
+      this.idleSeconds = 0;
     }
 
     const decay = 1 - Math.exp(-2.2 * dt);
@@ -127,11 +128,7 @@ export class PetStateMachine {
     }
     this.frownBoost = Math.max(0, this.frownBoost - dt * 0.75 * (1 + decay));
 
-    const noUserInputForListening =
-      this.mouseButtonsDown.size === 0 &&
-      this.elapsed - this.lastKeyTime >= 2.2 &&
-      this.elapsed - this.lastMouseTime >= 2.2;
-
+    const idleThresholdReached = this.idleSeconds >= this.sleepTimeoutSecs;
     const prevState = this.state;
 
     if (this.petting) {
@@ -140,10 +137,11 @@ export class PetStateMachine {
       this.state = "TYPING";
     } else if (this.isMouseHandLocked()) {
       this.state = "MOUSING";
-    } else if (this.audioActive && noUserInputForListening) {
-      this.state = "LISTENING";
-    } else if (this.idleSeconds >= this.sleepTimeoutSecs) {
-      this.state = "SLEEPING";
+    } else if (idleThresholdReached) {
+      // Strictly unified idle timeout:
+      // - Music playing -> LISTENING dance (6 auto-cycling moves)
+      // - Quiet -> SLEEPING
+      this.state = this.audioActive ? "LISTENING" : "SLEEPING";
     } else {
       this.state = "IDLE";
     }

@@ -23,7 +23,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     let open_settings = MenuItem::with_id(app, "open_settings", "打开设置...", true, None::<&str>)?;
     let reset_pos = MenuItem::with_id(app, "reset_pos", "重置窗口位置", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "退出 KeyboardAni", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "退出 键鼠桌面精灵", true, None::<&str>)?;
 
     let menu = Menu::with_items(
         app,
@@ -40,7 +40,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
-        .tooltip("KeyboardAni — 3D 键鼠桌面精灵")
+        .tooltip("键鼠桌面精灵")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "toggle_show" => {
                 if let Some(win) = app.get_webview_window("main") {

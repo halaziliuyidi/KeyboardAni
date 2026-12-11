@@ -23,6 +23,7 @@ export class AvatarController {
 
   private elapsed = 0;
   private privacyMode = false;
+  private preventHeadLookDown = true;
   private privacyToggleSide: ScreenSide = "screenLeft";
   private pressedKeySide = new Map<string, ScreenSide>();
 
@@ -147,6 +148,10 @@ export class AvatarController {
     this.privacyMode = privacy;
   }
 
+  public setPreventHeadLookDown(prevent: boolean): void {
+    this.preventHeadLookDown = prevent;
+  }
+
   public setSleepTimeout(secs: number): void {
     this.stateMachine.sleepTimeoutSecs = secs;
   }
@@ -155,10 +160,18 @@ export class AvatarController {
     enabled: boolean,
     style: MusicEffectStyle,
     sensitivity: number,
+    effectScale: number,
     bloomIntensity: number,
     rainbowMode: boolean
   ): void {
-    this.musicEarEffect.setOptions(enabled, style, sensitivity, bloomIntensity, rainbowMode);
+    this.musicEarEffect.setOptions(
+      enabled,
+      style,
+      sensitivity,
+      effectScale,
+      bloomIntensity,
+      rainbowMode
+    );
   }
 
   public setHeadphonesVisible(visible: boolean): void {
@@ -323,13 +336,14 @@ export class AvatarController {
       music.active && state !== "SLEEPING"
         ? Math.sin(this.elapsed * 6.4) * (0.03 + music.bass * 0.055) * grooveAmp
         : 0;
-    const sleepDroop = state === "SLEEPING" ? 0.22 : 0;
+    const sleepDroop = state === "SLEEPING" && !this.preventHeadLookDown ? 0.22 : 0;
+    const sleepSideTilt = state === "SLEEPING" && this.preventHeadLookDown ? 0.14 : 0;
 
     if (this.avatar.spine) {
       this.tempEuler.set(
         breath + sleepDroop * 0.65,
         0,
-        Math.sin(this.elapsed * 1.1) * 0.015 + musicGroove * 0.72
+        Math.sin(this.elapsed * 1.1) * 0.015 + musicGroove * 0.72 + sleepSideTilt * 0.25
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.spine.quaternion.copy(this.avatar.restSpineQuat).multiply(this.tempQuat);
@@ -340,56 +354,71 @@ export class AvatarController {
     let targetGazeY = this.cursorNY;
 
     if (state === "LISTENING") {
-      // Gently sway head left-right enjoying the music
+      // Gently sway head left-right enjoying the music (keep chin slightly lifted)
       targetGazeX = Math.sin(this.elapsed * 3.2) * 0.36;
-      targetGazeY = -0.14 + Math.sin(this.elapsed * 6.4) * 0.12;
+      targetGazeY = -0.18 + Math.sin(this.elapsed * 6.4) * 0.08;
     } else if (state === "IDLE") {
       targetGazeX = Math.sin(this.elapsed * 0.55) * 0.35;
-      targetGazeY = Math.sin(this.elapsed * 0.38) * 0.15;
+      targetGazeY = -0.06 + Math.sin(this.elapsed * 0.38) * 0.08;
     } else if (state === "SLEEPING") {
       targetGazeX = 0;
-      targetGazeY = 0.65;
+      targetGazeY = this.preventHeadLookDown ? 0.0 : 0.65;
+    }
+
+    // Enforce minimum horizontal eye-level when "preventHeadLookDown" is enabled
+    if (this.preventHeadLookDown) {
+      targetGazeY = Math.min(0, targetGazeY);
     }
 
     const gazeLerp = 1 - Math.exp(-8.5 * dt);
     this.smoothGazeX = THREE.MathUtils.lerp(this.smoothGazeX, targetGazeX, gazeLerp);
     this.smoothGazeY = THREE.MathUtils.lerp(this.smoothGazeY, targetGazeY, gazeLerp);
 
+    const pitchGazeY = this.preventHeadLookDown ? Math.min(0, this.smoothGazeY) : this.smoothGazeY;
+
     if (this.avatar.chest) {
+      const chestPitch = typingBob + sleepDroop * 0.4 + Math.abs(musicGroove) * 0.25;
       this.tempEuler.set(
-        typingBob + sleepDroop * 0.4 + Math.abs(musicGroove) * 0.4,
+        this.preventHeadLookDown ? Math.min(0.02, chestPitch) : chestPitch,
         this.smoothGazeX * 0.12,
-        state === "PETTING" ? Math.sin(this.elapsed * 4.5) * 0.04 : musicGroove * 0.55
+        state === "PETTING"
+          ? Math.sin(this.elapsed * 4.5) * 0.04
+          : musicGroove * 0.55 + sleepSideTilt * 0.3
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.chest.quaternion.copy(this.avatar.restChestQuat).multiply(this.tempQuat);
     }
 
     if (this.avatar.neck) {
+      const neckPitch = pitchGazeY * 0.12 + sleepDroop * 0.45;
       this.tempEuler.set(
-        this.smoothGazeY * 0.12 + sleepDroop * 0.45,
+        this.preventHeadLookDown ? Math.min(0, neckPitch) : neckPitch,
         this.smoothGazeX * 0.16,
-        musicGroove * 0.42
+        musicGroove * 0.42 + sleepSideTilt * 0.35
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.neck.quaternion.copy(this.avatar.restNeckQuat).multiply(this.tempQuat);
     }
 
     if (this.avatar.head) {
-      const petNod = state === "PETTING" ? Math.sin(this.elapsed * 6.0) * 0.08 : 0;
+      const petNod = state === "PETTING" ? Math.sin(this.elapsed * 6.0) * 0.06 : 0;
       const petTilt = state === "PETTING" ? Math.sin(this.elapsed * 3.0) * 0.12 : 0;
       const happyNod =
         this.stateMachine.happyBoost > 0.3 && state !== "PETTING"
-          ? Math.sin(this.elapsed * 14) * 0.06 * this.stateMachine.happyBoost
+          ? -Math.abs(Math.sin(this.elapsed * 14)) * 0.05 * this.stateMachine.happyBoost
           : 0;
       const musicNod =
         music.active && state !== "SLEEPING" && state !== "PETTING"
-          ? Math.abs(Math.sin(this.elapsed * 6.4)) * (0.045 + music.bass * 0.075) * grooveAmp
+          ? -Math.abs(Math.sin(this.elapsed * 6.4)) * (0.04 + music.bass * 0.065) * grooveAmp
           : 0;
+      let headPitch = pitchGazeY * 0.22 + sleepDroop * 0.55 + petNod + happyNod + musicNod;
+      if (this.preventHeadLookDown) {
+        headPitch = Math.min(0, headPitch);
+      }
       this.tempEuler.set(
-        this.smoothGazeY * 0.22 + sleepDroop * 0.55 + petNod + happyNod + musicNod,
+        headPitch,
         this.smoothGazeX * 0.32,
-        petTilt + musicGroove * 0.85
+        petTilt + musicGroove * 0.85 + sleepSideTilt
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.head.quaternion.copy(this.avatar.restHeadQuat).multiply(this.tempQuat);

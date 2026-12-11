@@ -1,6 +1,6 @@
 export type KeyboardLayoutId = "104" | "98" | "65";
 export type KeyboardThemeId = "retro" | "minimal" | "cyber" | "sakura";
-export type MusicEffectStyle = "back_halo" | "ear_waves";
+export type MusicEffectStyle = "back_halo" | "ear_waves" | "body_notes";
 export type ChromaKeyMode = "none" | "green" | "blue" | "magenta";
 
 export interface AppSettings {
@@ -9,6 +9,8 @@ export interface AppSettings {
   alwaysOnTop: boolean;
   autoStart: boolean;
   clickThroughLocked: boolean;
+  /** Clamp head pitch so the character never looks below horizontal eye-level */
+  preventHeadLookDown: boolean;
   privacyMode: boolean;
   showKeyLabels: boolean;
   showFloatingKeyChars: boolean;
@@ -20,7 +22,10 @@ export interface AppSettings {
   deskMatColor: string;
   mouseColor: string;
   audioReactive: boolean;
+  /** Audio response intensity / beat sensitivity (does not expand effect area) */
   audioSensitivity: number;
+  /** Spatial area scale of the music particle region [0.6..1.6] */
+  musicEffectScale: number;
   musicEffectStyle: MusicEffectStyle;
   musicBloomIntensity: number;
   musicRainbowMode: boolean;
@@ -48,6 +53,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   alwaysOnTop: true,
   autoStart: false,
   clickThroughLocked: false,
+  preventHeadLookDown: true,
   privacyMode: false,
   showKeyLabels: true,
   showFloatingKeyChars: true,
@@ -59,6 +65,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mouseColor: "#F5F3EE",
   audioReactive: true,
   audioSensitivity: 1.0,
+  musicEffectScale: 1.0,
   musicEffectStyle: "back_halo",
   musicBloomIntensity: 1.4,
   musicRainbowMode: true,
@@ -68,7 +75,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   headphoneColor: "#1ED760",
   musicParticleColor: "#4CE8FF",
   chromaKey: "none",
-  sleepTimeoutSecs: 180,
+  sleepTimeoutSecs: 10,
   avatarOffsetY: 0,
   avatarOffsetZ: 0,
   avatarScale: 1.0,

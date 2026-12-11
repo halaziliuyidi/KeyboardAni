@@ -13,12 +13,41 @@ use tray::{setup_tray, SharedSettings};
 use window::autostart::sync_auto_start;
 use window::overlay::{
     apply_window_settings, open_or_focus_settings_window, position_window_default_or_saved,
-    set_hover_interactive, start_topmost_watchdog, OverlayState, SharedOverlayState,
+    preview_window_scale as apply_preview_window_scale, set_hover_interactive,
+    start_topmost_watchdog, OverlayState, SharedOverlayState,
 };
 
 #[tauri::command]
 fn get_settings(state: State<SharedSettings>) -> AppSettings {
     state.0.lock().map(|g| g.clone()).unwrap_or_default()
+}
+
+#[tauri::command]
+fn get_app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+fn preview_window_scale(app: AppHandle, scale: f64) {
+    apply_preview_window_scale(&app, scale);
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("only http/https URLs are allowed".to_string());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("failed to open url: {e}"))?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -28,11 +57,12 @@ fn update_settings(
     mut next: AppSettings,
 ) -> Result<AppSettings, String> {
     next.sanitize();
-    {
+    let auto_start_changed = {
         let mut guard = state
             .0
             .lock()
             .map_err(|_| "settings lock poisoned".to_string())?;
+        let changed = guard.auto_start != next.auto_start;
         if next.window_x.is_none() {
             next.window_x = guard.window_x;
         }
@@ -40,8 +70,11 @@ fn update_settings(
             next.window_y = guard.window_y;
         }
         *guard = next.clone();
+        changed
+    };
+    if auto_start_changed {
+        sync_auto_start(next.auto_start)?;
     }
-    sync_auto_start(next.auto_start)?;
     save_settings(&next)?;
     apply_window_settings(&app, &next);
     let _ = app.emit("settings-changed", &next);
@@ -106,6 +139,9 @@ pub fn run() {
         ))))
         .invoke_handler(tauri::generate_handler![
             get_settings,
+            get_app_version,
+            preview_window_scale,
+            open_external_url,
             update_settings,
             set_window_hover_interactive,
             open_settings,

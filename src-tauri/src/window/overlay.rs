@@ -75,6 +75,15 @@ pub fn set_hover_interactive(app: &AppHandle, interactive: bool) {
     }
 }
 
+pub fn preview_window_scale(app: &AppHandle, scale: f64) {
+    let clamped = scale.clamp(0.5, 1.6);
+    if let Some(win) = app.get_webview_window("main") {
+        let width = (BASE_WINDOW_WIDTH * clamped).round();
+        let height = (BASE_WINDOW_HEIGHT * clamped).round();
+        let _ = win.set_size(LogicalSize::new(width, height));
+    }
+}
+
 pub fn apply_window_settings(app: &AppHandle, settings: &AppSettings) {
     if let Some(shared) = app.try_state::<SharedOverlayState>() {
         if let Ok(mut guard) = shared.0.lock() {
@@ -128,12 +137,12 @@ pub fn open_or_focus_settings_window(app: &AppHandle) -> Result<(), String> {
     }
 
     let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("KeyboardAni 设置")
-        .inner_size(440.0, 640.0)
-        .min_inner_size(380.0, 480.0)
+        .title("键鼠桌面精灵 设置")
+        .inner_size(480.0, 620.0)
+        .min_inner_size(420.0, 500.0)
         .resizable(true)
         .always_on_top(true)
-        .background_color(tauri::window::Color(17, 20, 32, 255))
+        .background_color(tauri::window::Color(245, 247, 251, 255))
         .center();
 
     let win = builder

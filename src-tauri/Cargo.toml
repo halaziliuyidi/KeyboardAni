@@ -1,6 +1,6 @@
 [package]
 name = "keyboard-ani"
-version = "1.0.0"
+version = "1.0.1"
 description = "Windows 3D virtual character desktop widget synchronized with keyboard and mouse actions"
 authors = ["KeyboardAni"]
 edition = "2021"
