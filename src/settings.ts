@@ -1,6 +1,7 @@
 import "./settings.css";
 import {
   DEFAULT_SETTINGS,
+  type AppLanguage,
   type AppSettings,
   type ChromaKeyMode,
   type KeyboardLayoutId,
@@ -8,9 +9,17 @@ import {
   type MusicEffectStyle,
 } from "./types/settings";
 import {
+  formatIdleDuration,
+  resolveLanguage,
+  TRANSLATIONS,
+  type ResolvedLanguage,
+  type TranslationBundle,
+} from "./i18n/translations";
+import {
   commitSettings,
   fetchSettings,
   getAppVersion,
+  getSystemLanguage,
   isTauriEnv,
   openExternalUrl,
   previewWindowScale,
@@ -67,6 +76,7 @@ const valBloom = document.getElementById("val-bloom") as HTMLOutputElement;
 const optAudioSens = document.getElementById("opt-audio-sens") as HTMLInputElement;
 const valAudioSens = document.getElementById("val-audio-sens") as HTMLOutputElement;
 
+const optLanguage = document.getElementById("opt-language") as HTMLSelectElement;
 const optScale = document.getElementById("opt-scale") as HTMLInputElement;
 const valScale = document.getElementById("val-scale") as HTMLOutputElement;
 const optOpacity = document.getElementById("opt-opacity") as HTMLInputElement;
@@ -81,8 +91,38 @@ const btnOpenRepo = document.getElementById("btn-open-repo") as HTMLButtonElemen
 const btnCopyRepo = document.getElementById("btn-copy-repo") as HTMLButtonElement;
 
 let current: AppSettings = { ...DEFAULT_SETTINGS };
+let systemLang: ResolvedLanguage = "en";
+let activeLang: ResolvedLanguage = "en";
 let liveScaleInFlight = false;
 let pendingLiveScale: number | null = null;
+let copyResetTimer: number | null = null;
+
+function applyTranslations(pref: AppLanguage): void {
+  activeLang = resolveLanguage(pref, systemLang);
+  const t = TRANSLATIONS[activeLang];
+  document.documentElement.lang = t.htmlLang;
+  document.title = t.settingsTitle;
+
+  for (const el of document.querySelectorAll<HTMLElement>("[data-i18n]")) {
+    const key = el.dataset.i18n as keyof TranslationBundle | undefined;
+    if (key && key in t) {
+      el.textContent = t[key];
+    }
+  }
+  for (const el of document.querySelectorAll<HTMLElement>("[data-i18n-html]")) {
+    const key = el.dataset.i18nHtml as keyof TranslationBundle | undefined;
+    if (key && key in t) {
+      el.innerHTML = t[key];
+    }
+  }
+  for (const el of document.querySelectorAll<HTMLElement>("[data-i18n-title]")) {
+    const key = el.dataset.i18nTitle as keyof TranslationBundle | undefined;
+    if (key && key in t) {
+      el.title = t[key];
+    }
+  }
+  valSleep.textContent = formatIdleDuration(current.sleepTimeoutSecs, activeLang);
+}
 
 async function flushLiveScale(): Promise<void> {
   if (liveScaleInFlight) return;
@@ -114,15 +154,9 @@ function activateTab(tabId: string): void {
   }
 }
 
-function formatIdleLabel(secs: number): string {
-  if (secs >= 60 && secs % 60 === 0) {
-    return `${secs / 60} 分钟 (${secs}s)`;
-  }
-  return `${secs}s`;
-}
-
 function syncUI(s: AppSettings): void {
   current = { ...DEFAULT_SETTINGS, ...s };
+  applyTranslations(current.language);
 
   optFurTop.value = current.furColorTop;
   optFurBottom.value = current.furColorBottom;
@@ -152,7 +186,7 @@ function syncUI(s: AppSettings): void {
   optPrivacy.checked = current.privacyMode;
 
   optSleep.value = String(Math.min(300, Math.max(3, current.sleepTimeoutSecs)));
-  valSleep.textContent = formatIdleLabel(current.sleepTimeoutSecs);
+  valSleep.textContent = formatIdleDuration(current.sleepTimeoutSecs, activeLang);
 
   optAudioReactive.checked = current.audioReactive;
   optMusicStyle.value = current.musicEffectStyle;
@@ -164,6 +198,7 @@ function syncUI(s: AppSettings): void {
   optAudioSens.value = String(current.audioSensitivity);
   valAudioSens.textContent = `${Math.round(current.audioSensitivity * 100)}%`;
 
+  optLanguage.value = current.language;
   optScale.value = String(current.scale);
   valScale.textContent = `${Math.round(current.scale * 100)}%`;
 
@@ -189,6 +224,7 @@ async function patch(partial: Partial<AppSettings>): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  systemLang = await getSystemLanguage();
   syncUI(await fetchSettings());
   const ver = await getAppVersion();
   helpAppVersion.textContent = ver.startsWith("v") ? ver : `v${ver}`;
@@ -341,7 +377,7 @@ async function init(): Promise<void> {
 
   optSleep.addEventListener("input", () => {
     const secs = Number(optSleep.value);
-    valSleep.textContent = formatIdleLabel(secs);
+    valSleep.textContent = formatIdleDuration(secs, activeLang);
     void patch({ sleepTimeoutSecs: secs });
   });
 
@@ -375,6 +411,10 @@ async function init(): Promise<void> {
     void patch({ audioSensitivity: v });
   });
 
+  optLanguage.addEventListener("change", () => {
+    void patch({ language: optLanguage.value as AppLanguage });
+  });
+
   optScale.addEventListener("input", () => {
     const v = Number(optScale.value);
     valScale.textContent = `${Math.round(v * 100)}%`;
@@ -397,18 +437,19 @@ async function init(): Promise<void> {
   btnCopyRepo.addEventListener("click", async () => {
     const url = btnCopyRepo.dataset.url;
     if (!url) return;
+    if (copyResetTimer !== null) {
+      window.clearTimeout(copyResetTimer);
+    }
     try {
       await navigator.clipboard.writeText(url);
-      btnCopyRepo.textContent = "已复制";
-      window.setTimeout(() => {
-        btnCopyRepo.textContent = "复制";
-      }, 1400);
+      btnCopyRepo.textContent = TRANSLATIONS[activeLang].btnCopied;
     } catch {
-      btnCopyRepo.textContent = "复制失败";
-      window.setTimeout(() => {
-        btnCopyRepo.textContent = "复制";
-      }, 1400);
+      btnCopyRepo.textContent = TRANSLATIONS[activeLang].btnCopyFailed;
     }
+    copyResetTimer = window.setTimeout(() => {
+      btnCopyRepo.textContent = TRANSLATIONS[activeLang].btnCopy;
+      copyResetTimer = null;
+    }, 1400);
   });
 
   optOpacity.addEventListener("input", () => {

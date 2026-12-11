@@ -1,11 +1,15 @@
+import type { AppLanguage } from "../i18n/translations";
+
 export type KeyboardLayoutId = "104" | "98" | "65";
 export type KeyboardThemeId = "retro" | "minimal" | "cyber" | "sakura";
 export type MusicEffectStyle = "back_halo" | "ear_waves" | "body_notes";
 export type ChromaKeyMode = "none" | "green" | "blue" | "magenta";
+export type { AppLanguage };
 
 export interface AppSettings {
   scale: number;
   opacity: number;
+  language: AppLanguage;
   alwaysOnTop: boolean;
   autoStart: boolean;
   clickThroughLocked: boolean;
@@ -50,6 +54,7 @@ export interface AppSettings {
 export const DEFAULT_SETTINGS: AppSettings = {
   scale: 1.0,
   opacity: 1.0,
+  language: "auto",
   alwaysOnTop: true,
   autoStart: false,
   clickThroughLocked: false,

@@ -10,6 +10,7 @@ pub const BASE_WINDOW_HEIGHT: f64 = 390.0;
 pub struct AppSettings {
     pub scale: f64,
     pub opacity: f64,
+    pub language: String,
     pub always_on_top: bool,
     pub auto_start: bool,
     pub click_through_locked: bool,
@@ -48,6 +49,7 @@ impl Default for AppSettings {
         Self {
             scale: 1.0,
             opacity: 1.0,
+            language: "auto".to_string(),
             always_on_top: true,
             auto_start: false,
             click_through_locked: false,
@@ -113,6 +115,9 @@ impl AppSettings {
         sanitize_hex_color(&mut self.fur_color_bottom, "#E4C09B");
         sanitize_hex_color(&mut self.headphone_color, "#1ED760");
         sanitize_hex_color(&mut self.music_particle_color, "#4CE8FF");
+        if !matches!(self.language.as_str(), "auto" | "zh" | "en") {
+            self.language = "auto".to_string();
+        }
         if !matches!(self.keyboard_layout.as_str(), "104" | "98" | "65") {
             self.keyboard_layout = "104".to_string();
         }
@@ -165,4 +170,37 @@ pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
     fs::write(&tmp_path, json).map_err(|e| format!("failed to write temp settings: {e}"))?;
     fs::rename(&tmp_path, &path).map_err(|e| format!("failed to commit settings: {e}"))?;
     Ok(())
+}
+
+#[cfg(windows)]
+pub fn detect_system_language() -> &'static str {
+    use windows::Win32::Globalization::GetUserDefaultUILanguage;
+    let lang_id = unsafe { GetUserDefaultUILanguage() };
+    // Primary language ID 0x04 = LANG_CHINESE
+    if (lang_id & 0x03FF) == 0x04 {
+        "zh"
+    } else {
+        "en"
+    }
+}
+
+#[cfg(not(windows))]
+pub fn detect_system_language() -> &'static str {
+    let env_lang = std::env::var("LC_ALL")
+        .or_else(|_| std::env::var("LANG"))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if env_lang.starts_with("zh") {
+        "zh"
+    } else {
+        "en"
+    }
+}
+
+pub fn resolve_language(pref: &str) -> &'static str {
+    match pref {
+        "zh" => "zh",
+        "en" => "en",
+        _ => detect_system_language(),
+    }
 }

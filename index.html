@@ -1,19 +1,19 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/icon.png" />
-    <title>键鼠桌面精灵</title>
+    <title>KeyMouse Desktop Sprite</title>
   </head>
   <body>
     <div id="app">
       <canvas id="stage"></canvas>
       <div id="hud-toast" class="hud-toast hidden"></div>
       <div id="preview-bar" class="preview-bar hidden">
-        <span>浏览器预览模式</span>
-        <button id="preview-music-btn" type="button">模拟音乐</button>
-        <button id="preview-settings-btn" type="button">设置</button>
+        <span id="preview-label">Browser Preview</span>
+        <button id="preview-music-btn" type="button">Simulate Music</button>
+        <button id="preview-settings-btn" type="button">Settings</button>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

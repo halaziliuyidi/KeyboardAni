@@ -1,97 +1,108 @@
-# 键鼠桌面精灵 (KeyboardAni)
+<div align="center">
 
-运行于 **Windows 10/11** 的 3D 毛绒虚拟角色桌面精灵组件：集成 **104/98/65 键 3D 机械键盘**、**Blender 精雕人体工学无线鼠标**、**28 层实时体积毛绒质感**、**双臂 Two-Bone IK 键鼠联动**以及 **Windows WASAPI 本地音频监听与 Bloom 音乐律动特效**。
+# KeyMouse Desktop Sprite
 
----
+**English** | [简体中文](./README.zh-CN.md)
 
-## 核心特性
+A 3D plush desktop companion for **Windows 10/11** featuring a **104/98/65 mechanical keyboard**, **Blender-sculpted ergonomic wireless mouse**, **28-layer real-time volumetric plush fur**, **Two-Bone IK keyboard & mouse sync**, and **local Windows WASAPI audio-reactive Bloom effects**.
 
-### 键鼠动作实时映射
-- **硬件级全局捕获**：Rust 端基于 Windows `Raw Input API (RIDEV_INPUTSINK)`，无焦点及无边框全屏游戏内均可稳定响应，不阻塞鼠标、不记录或上传任何按键内容。
-- **实体 3D 外设**：默认 104 键全尺寸机械键盘（含独立 F 区、导航岛、小键盘，支持切换 98 / 65 布局）+ 人体工学 3D 鼠标（支持左右键、滚轮及侧键反馈）；支持外设左右镜像。
-- **智能单手模式**：鼠标移动或按键按住期间，握鼠手自动锁定在 3D 鼠标上，所有键盘输入自动切换为单手操作。
-- **无背景字符飘字**：按下字母、数字、标点及 `Shift` 组合符号（如 `! @ # $ % ^ & * ?` 等）时，在对应键帽上方飘出纯透明无底框字符；自动过滤 `Ctrl/Alt/Win/Esc/Enter/F1–F12` 等功能键，可在设置中一键开关（隐私模式自动隐藏）。
-
-### 3D 真实毛绒角色与自定义外观
-- **Blender 5.3 原创角色 + 28 层体积壳层毛绒**：采用发丝级 28 层实时体积壳层毛绒着色器，支持**顶部→底部垂直渐变毛发染色**（内置 5 套渐变预设 + 自由取色）。
-- **全方位个性化定制**：支持自定义**耳机颜色**、**头戴耳机显隐**、**桌面木纹颜色**（内置 5 套桌面预设）、**桌垫颜色**、**鼠标外壳色**以及 **4 套客制化机械键盘主题**（经典复古 / 奶白极简 / 赛博霓虹 / 樱花粉甜）。
-- **摸头与休眠交互**：按住角色头部触发眯眼开心笑；按住身体或桌面拖拽定位；长时间无操作自动低头休眠并飘出 `Zzz`。
-
-### 本地音乐律动与 6 种听歌动作
-- **Windows WASAPI Loopback 监听**：纯本地实时分析系统默认播放设备的音量、低音与高频能量（无需麦克风权限、零录音、支持热切播放设备）。
-- **透明安全体积 Bloom 特效**：支持在设置中单选 **「脑后音乐律动光圈（三圈嵌套液态声波光环）」**、**「双耳声波扩散粒子」** 或 **「周身五彩漂浮音符」**，并支持**粒子区域大小**、**响应强度（灵敏度）**、多彩霓虹流光模式、粒子主色与 Bloom 辉光强度独立调节。
-- **6 种听歌动作自动轮换**：无键鼠操作达到统一设定时长时，有音乐播放自动在 **高举双爪欢呼 / 单手 DJ 搓碟 / 桌面打鼓 / 拍手律动 / 优雅指挥家 / 左右甩臂扭扭舞** 之间随机平滑切换；无音乐则进入休眠并飘出 `Zzz`。
-
-### Windows 桌面工程体验
-- **透明无边框置顶与像素级穿透**：透明区域自动点穿桌面，鼠标移至角色或桌面自动恢复交互；锁定穿透后按住 **`Alt`** 可临时拖拽或右键打开设置。
-- **浅色现代设置界面与开机自启动**：支持窗口大小拖动实时反馈、一键配置 Windows `HKCU\...\Run` 登录自启动（免 UAC）、OBS 直播绿幕/蓝幕/品红幕与帮助关于页；设置窗口与托盘菜单均可一键退出程序。
+</div>
 
 ---
 
-## 快速使用（便携版）
+## Key Features
 
-1. 前往本仓库 **Releases** 下载最新版 `KeyboardAni-v1.0.1-win64-portable.zip`。
-2. 解压至任意本地目录，直接双击 **`键鼠桌面精灵.exe`** 即可运行（无需安装，无控制台黑框）。
-3. **右键点击挂件** 或点击右下角系统托盘图标可打开设置窗口。
-4. 本地配置文件保存于：`%APPDATA%\KeyboardAni\settings.json`。
+### Real-Time Keyboard & Mouse Synchronization
+- **Hardware-Level Global Capture**: Built in Rust with Windows `Raw Input API (RIDEV_INPUTSINK)` so it responds smoothly even when unfocused or inside borderless fullscreen games — without blocking input, logging keystrokes, or uploading data.
+- **3D Mechanical Peripherals**: Full-size 104-key mechanical keyboard (with F-row, navigation cluster, and numpad; switchable to 98-key or 65% layouts) paired with a sculpted 3D wireless mouse (left/right/side clicks and scroll wheel); supports left/right peripheral mirroring.
+- **Smart Mouse-Hand Lock**: While the mouse is moving or held, the mouse hand stays locked on the mouse and all keyboard strokes automatically switch to the other hand with compact, clip-free Two-Bone IK motion.
+- **Box-Free Floating Key Popups**: Displays crisp, transparent floating characters above pressed keycaps — including `Shift` symbol combinations (`! @ # $ % ^ & * ?`, etc.) — while automatically filtering out modifier/function keys (`Ctrl/Alt/Win/Esc/Enter/F1–F12`). Toggleable in settings and auto-hidden in Privacy Mode.
+
+### 3D Plush Character & Full Appearance Customization
+- **Blender 5.3 Original Character + 28-Layer Shell Fur**: Real-time 28-layer volumetric fur shader with customizable **top-to-bottom vertical gradient dyeing** (5 built-in presets + free color pickers).
+- **Rich Visual Personalization**: Customize **headphones color & visibility**, **desk wood finish** (5 presets), **desk mat color**, **mouse shell color**, and **4 mechanical keyboard themes** (Classic Retro / Milk Minimal / Cyber Neon / Sakura Sweet).
+- **Interactive Expressions & Posture**: Hold the character's head to pet it for a happy squinting smile; drag the body or desk to position anywhere on screen; optional **Keep Head Level** clamp prevents looking down.
+
+### Local Music Reactivity & 6 Listening Dances
+- **Windows WASAPI Loopback Monitoring**: Analyzes local default audio output energy (overall level, bass, treble) directly in memory — no microphone permission, zero recording, seamless playback device switching.
+- **3 Transparent-Safe Bloom Visualizers** (mutually exclusive):
+  - **3-Ring Liquid Sound Halo**: Three nested 96-segment undulating wave rings responding independently to bass, mid, and treble with a beat shockwave.
+  - **Dual-Ear Sound Waves**: Concentric acoustic ripples, radial EQ bars, and notes radiating from both ears.
+  - **Floating Colorful Notes**: Rainbow neon musical notes (`♪ ♫ ♬ ♩ ✦`) drifting upward around the character on every beat.
+- **Decoupled Controls**: Independent sliders for **Particle Region Size**, **Response Intensity**, **Bloom Glow Intensity**, **Neon Rainbow Flow**, and custom accent color.
+- **Unified Idle Timer (6 Dances / Sleep)**: After the configured idle timeout, the buddy automatically cycles through **6 listening dances** when audio is playing (Hands-Up Cheer / DJ Scratch / Desk Drumming / Clap Beat / Conductor / Arm Sway) or drifts into a cozy **`Zzz` sleep** when silent — returning immediately on any key or mouse input.
+
+### Windows Desktop Experience & Bilingual UI
+- **Transparent Always-on-Top & Pixel Click-Through**: Transparent areas click straight through to the desktop; hovering the character or desk restores interaction. When Click-Through Lock is enabled, hold **`Alt`** to temporarily drag or right-click.
+- **Auto-Detected Bilingual UI (English / 简体中文)**: Automatically selects English or Simplified Chinese based on Windows system language, with instant live switching in Settings (including the system tray menu and window titles).
+- **Live Window Resize, Startup & Streaming**: Real-time widget window resizing while dragging the slider, Windows `HKCU\...\Run` startup toggle (no UAC required), OBS Chroma Key backdrops (Green / Blue / Magenta), and a dedicated Help tab.
 
 ---
 
-## 技术栈
+## Quick Start (Portable)
 
-- **桌面壳与系统底层**：`Tauri v2` + `Rust`（Win32 `Raw Input API`、`WASAPI Loopback`、`HKCU` 开机自启、透明点击穿透与置顶守卫）
-- **3D 渲染与动画**：`TypeScript` + `Vite` + `Three.js`（`FBXLoader` / `GLTFLoader`、解析解 `Two-Bone IK` + 躯干防穿模护栏、28 层体积壳层毛绒着色器、透明安全 Bloom 粒子）
-- **3D 资产管线**：`Blender 5.3`（通过项目内置 `mcp-for-blender` Skill 建模、绑骨与导出）
+1. Download the latest portable archive (e.g. `KeyMouseDesktopSprite-win64-portable.zip`) from **Releases**.
+2. Extract to any folder and double-click **`KeyMouseDesktopSprite.exe`** (no installer, no console window, all 3D assets embedded).
+3. **Right-click the widget** or click the system tray icon to open Settings.
+4. User configuration is saved locally at: `%APPDATA%\KeyboardAni\settings.json`.
 
 ---
 
-## 目录结构
+## Tech Stack
+
+- **Desktop Shell & Win32 Native**: `Tauri v2` + `Rust` (Win32 `Raw Input API`, `WASAPI Loopback`, `GetUserDefaultUILanguage`, `HKCU` auto-start, click-through & topmost guard)
+- **3D Rendering & Animation**: `TypeScript` + `Vite` + `Three.js` (`FBXLoader` / `GLTFLoader`, analytical `Two-Bone IK` with torso anti-clip guard, 28-layer shell fur shader, transparent-safe additive Bloom)
+- **3D Asset Pipeline**: `Blender 5.3` (modeled, rigged, and rendered locally via `mcp-for-blender`)
+
+---
+
+## Project Structure
 
 ```text
 KeyboardAni/
-├─ index.html                     # 主挂件透明窗口入口
-├─ settings.html                  # 独立设置窗口入口
+├─ index.html                     # Main transparent desktop overlay entry
+├─ settings.html                  # Light-mode tabbed settings window entry
 ├─ src/
-│  ├─ main.ts / settings.ts       # 主窗与设置窗逻辑
-│  ├─ scene/                      # 3D 场景、104/98/65 键盘布局与原木桌面
-│  ├─ avatar/                     # 模型加载、骨骼适配与 28 层体积壳层毛绒
-│  ├─ rig/                        # Two-Bone IK、角色控制器与音乐 Bloom 特效
-│  ├─ state/                      # 键鼠/摸头/休眠与 6 种听歌动作状态机
-│  └─ bridge/                     # Tauri IPC 与浏览器预览桥接
-├─ src-tauri/                     # Rust 后端（Raw Input、WASAPI、托盘、置顶穿透、开机自启）
-├─ public/models/                 # 内置运行时 3D 模型 (.fbx / .glb)
-├─ assets/blender/                # Blender 5.3 原始工程文件与贴图
-├─ scripts/package-portable.ps1   # Windows 绿色便携版一键打包脚本
-└─ .opencode/skills/              # 项目内 mcp-for-blender 建模协作 Skill
+│  ├─ main.ts / settings.ts       # Main overlay & settings window logic
+│  ├─ i18n/translations.ts        # English & Simplified Chinese bilingual dictionary
+│  ├─ scene/                      # 3D stage, 104/98/65 keyboard & ergonomic mouse rig
+│  ├─ avatar/                     # Character loader, skeleton adapter & 28-layer shell fur
+│  ├─ rig/                        # Two-Bone IK, avatar controller & Bloom music effects
+│  ├─ state/                      # Input, petting, sleep & 6-dance state machine
+│  └─ bridge/                     # Tauri IPC & browser preview bridge
+├─ src-tauri/                     # Rust backend (Raw Input, WASAPI, tray, overlay, auto-start)
+├─ public/models/                 # Embedded runtime 3D models (.fbx / .glb)
+├─ assets/blender/                # Blender 5.3 source files & textures
+└─ scripts/package-portable.ps1   # One-command Windows x64 portable builder
 ```
 
 ---
 
-## 本地开发与打包
+## Development & Building
 
-### 环境要求
+### Prerequisites
 - Windows 10 / 11 (x64)
 - Node.js 20+ & `pnpm`
-- Rust 工具链 & Visual Studio C++ Build Tools (MSVC)
+- Rust toolchain & Visual Studio C++ Build Tools (MSVC)
 
-### 常用命令
+### Commands
 
 ```powershell
-# 安装前端依赖
+# Install frontend dependencies
 pnpm install
 
-# 启动 Windows 桌面开发调试
+# Run Windows desktop app in development mode
 pnpm tauri:dev
 
-# 仅浏览器快速预览 3D 场景与 UI
+# Fast browser-only 3D & UI preview
 pnpm dev
 
-# 一键编译并打包 Windows 绿色便携文件夹 (输出至 release/键鼠桌面精灵/)
+# Build standalone Windows x64 portable folder (outputs to release/KeyMouseDesktopSprite/)
 pnpm package:portable
 ```
 
 ---
 
-## 隐私说明
+## Privacy
 
-- 所有键盘、鼠标与系统音频数据仅在本地内存中用于驱动实时 3D 动画，**不记录输入内容、不保存按键历史、不录存任何音频、无任何遥测或网络上传**。
+All keyboard, mouse, and system audio signals are processed **strictly in local memory** to drive real-time 3D animations. **No keystrokes are logged, no audio is recorded, and zero telemetry or network data is ever sent.**

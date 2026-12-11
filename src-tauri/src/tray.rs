@@ -9,23 +9,61 @@ use tauri::{AppHandle, Emitter, Manager};
 
 pub struct SharedSettings(pub Mutex<AppSettings>);
 
-pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let toggle_show = MenuItem::with_id(app, "toggle_show", "显示 / 隐藏挂件", true, None::<&str>)?;
-    let toggle_lock = MenuItem::with_id(
+fn build_tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<Menu<tauri::Wry>> {
+    let is_zh = lang == "zh";
+    let toggle_show = MenuItem::with_id(
         app,
-        "toggle_lock",
-        "切换鼠标穿透锁定 (按住Alt可临时操作)",
+        "toggle_show",
+        if is_zh { "显示 / 隐藏挂件" } else { "Show / Hide Widget" },
         true,
         None::<&str>,
     )?;
-    let toggle_privacy =
-        MenuItem::with_id(app, "toggle_privacy", "切换隐私模式", true, None::<&str>)?;
-    let open_settings = MenuItem::with_id(app, "open_settings", "打开设置...", true, None::<&str>)?;
-    let reset_pos = MenuItem::with_id(app, "reset_pos", "重置窗口位置", true, None::<&str>)?;
+    let toggle_lock = MenuItem::with_id(
+        app,
+        "toggle_lock",
+        if is_zh {
+            "切换鼠标穿透锁定 (按住Alt可临时操作)"
+        } else {
+            "Toggle Click-Through Lock (Hold Alt)"
+        },
+        true,
+        None::<&str>,
+    )?;
+    let toggle_privacy = MenuItem::with_id(
+        app,
+        "toggle_privacy",
+        if is_zh { "切换隐私模式" } else { "Toggle Privacy Mode" },
+        true,
+        None::<&str>,
+    )?;
+    let open_settings = MenuItem::with_id(
+        app,
+        "open_settings",
+        if is_zh { "打开设置..." } else { "Settings..." },
+        true,
+        None::<&str>,
+    )?;
+    let reset_pos = MenuItem::with_id(
+        app,
+        "reset_pos",
+        if is_zh { "重置窗口位置" } else { "Reset Window Position" },
+        true,
+        None::<&str>,
+    )?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "退出 键鼠桌面精灵", true, None::<&str>)?;
+    let quit = MenuItem::with_id(
+        app,
+        "quit",
+        if is_zh {
+            "退出 KeyMouse Desktop Sprite"
+        } else {
+            "Quit KeyMouse Desktop Sprite"
+        },
+        true,
+        None::<&str>,
+    )?;
 
-    let menu = Menu::with_items(
+    Menu::with_items(
         app,
         &[
             &toggle_show,
@@ -36,11 +74,23 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &sep,
             &quit,
         ],
-    )?;
+    )
+}
+
+pub fn update_tray_language(app: &AppHandle, lang: &str) {
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        if let Ok(menu) = build_tray_menu(app, lang) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
+}
+
+pub fn setup_tray(app: &AppHandle, initial_lang: &str) -> tauri::Result<()> {
+    let menu = build_tray_menu(app, initial_lang)?;
 
     let mut builder = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
-        .tooltip("键鼠桌面精灵")
+        .tooltip("KeyMouse Desktop Sprite")
         .on_menu_event(|app, event| match event.id.as_ref() {
             "toggle_show" => {
                 if let Some(win) = app.get_webview_window("main") {

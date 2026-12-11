@@ -1,158 +1,158 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/icon.png" />
-    <title>键鼠桌面精灵 设置</title>
+    <title>KeyMouse Desktop Sprite - Settings</title>
   </head>
   <body>
     <div id="settings-root" class="settings-shell">
       <header class="settings-header">
         <div class="brand">
-          <img class="brand-avatar" src="/icon.png" alt="键鼠桌面精灵" />
+          <img class="brand-avatar" src="/icon.png" alt="KeyMouse Desktop Sprite" />
           <div>
-            <h1>键鼠桌面精灵</h1>
-            <p class="subtitle">3D 毛绒音乐互动桌面伴侣</p>
+            <h1>KeyMouse Desktop Sprite</h1>
+            <p class="subtitle" data-i18n="headerSubtitle">3D Plush Music &amp; Input Desktop Companion</p>
           </div>
         </div>
       </header>
 
       <nav class="tab-bar" id="settings-tabs" role="tablist">
-        <button type="button" class="tab-btn active" data-tab="appearance" role="tab" aria-selected="true">外观配色</button>
-        <button type="button" class="tab-btn" data-tab="music" role="tab" aria-selected="false">音乐律动</button>
-        <button type="button" class="tab-btn" data-tab="input" role="tab" aria-selected="false">键鼠交互</button>
-        <button type="button" class="tab-btn" data-tab="system" role="tab" aria-selected="false">窗口系统</button>
-        <button type="button" class="tab-btn" data-tab="help" role="tab" aria-selected="false">帮助</button>
+        <button type="button" class="tab-btn active" data-tab="appearance" role="tab" aria-selected="true" data-i18n="tabAppearance">Appearance</button>
+        <button type="button" class="tab-btn" data-tab="music" role="tab" aria-selected="false" data-i18n="tabMusic">Music</button>
+        <button type="button" class="tab-btn" data-tab="input" role="tab" aria-selected="false" data-i18n="tabInput">Input</button>
+        <button type="button" class="tab-btn" data-tab="system" role="tab" aria-selected="false" data-i18n="tabSystem">System</button>
+        <button type="button" class="tab-btn" data-tab="help" role="tab" aria-selected="false" data-i18n="tabHelp">Help</button>
       </nav>
 
       <main class="settings-content">
-        <!-- Tab 1: 外观配色 -->
+        <!-- Tab 1: Appearance -->
         <div class="tab-panel active" data-panel="appearance">
           <section class="card">
             <div class="card-head">
-              <h2>毛发渐变与角色</h2>
-              <button id="btn-reset-colors" class="btn-link" type="button">恢复默认配色</button>
+              <h2 data-i18n="secFurTitle">Fur Gradient &amp; Avatar</h2>
+              <button id="btn-reset-colors" class="btn-link" type="button" data-i18n="btnResetColors">Reset Colors</button>
             </div>
 
             <div class="preset-row" id="fur-presets">
               <button type="button" class="swatch-btn" data-top="#F8F0E3" data-bottom="#E4C09B">
                 <span class="swatch-dot" style="background: linear-gradient(180deg, #F8F0E3, #E4C09B)"></span>
-                奶白焦糖
+                <span data-i18n="presetFurCream">Cream Caramel</span>
               </button>
               <button type="button" class="swatch-btn" data-top="#FFF2F6" data-bottom="#F7AFC5">
                 <span class="swatch-dot" style="background: linear-gradient(180deg, #FFF2F6, #F7AFC5)"></span>
-                樱花粉白
+                <span data-i18n="presetFurSakura">Sakura Blush</span>
               </button>
               <button type="button" class="swatch-btn" data-top="#F0FFF8" data-bottom="#9EE6C8">
                 <span class="swatch-dot" style="background: linear-gradient(180deg, #F0FFF8, #9EE6C8)"></span>
-                薄荷奶绿
+                <span data-i18n="presetFurMint">Mint Milk</span>
               </button>
               <button type="button" class="swatch-btn" data-top="#F3F0FF" data-bottom="#BBA9F8">
                 <span class="swatch-dot" style="background: linear-gradient(180deg, #F3F0FF, #BBA9F8)"></span>
-                香芋淡紫
+                <span data-i18n="presetFurTaro">Taro Lavender</span>
               </button>
               <button type="button" class="swatch-btn" data-top="#F0F8FF" data-bottom="#9BC8FA">
                 <span class="swatch-dot" style="background: linear-gradient(180deg, #F0F8FF, #9BC8FA)"></span>
-                晴空云蓝
+                <span data-i18n="presetFurSky">Sky Cloud</span>
               </button>
             </div>
 
             <div class="color-grid">
               <label class="color-item">
-                <span>毛发顶部色</span>
+                <span data-i18n="lblFurTop">Top Fur Color</span>
                 <input id="opt-fur-top" type="color" value="#F8F0E3" />
               </label>
               <label class="color-item">
-                <span>毛发底部色</span>
+                <span data-i18n="lblFurBottom">Bottom Fur Color</span>
                 <input id="opt-fur-bottom" type="color" value="#E4C09B" />
               </label>
               <label class="color-item">
-                <span>耳机颜色</span>
+                <span data-i18n="lblHeadphoneColor">Headphones Color</span>
                 <input id="opt-headphone-color" type="color" value="#1ED760" />
               </label>
               <label class="color-item">
-                <span>音乐粒子主色</span>
+                <span data-i18n="lblMusicColor">Music Accent Color</span>
                 <input id="opt-music-color" type="color" value="#4CE8FF" />
               </label>
             </div>
 
             <label class="toggle-row">
-              <span>显示头戴耳机</span>
+              <span data-i18n="lblShowHeadphones">Show Headphones</span>
               <input id="opt-show-headphones" class="switch" type="checkbox" />
             </label>
           </section>
 
           <section class="card">
-            <h2>桌面与外设主题</h2>
+            <h2 data-i18n="secDeskTitle">Desk &amp; Peripherals</h2>
 
             <div class="preset-row" id="desk-presets">
               <button type="button" class="swatch-btn" data-desk="#D4A36E" data-mat="#3B435A" data-mouse="#F5F3EE" data-kb="retro">
                 <span class="swatch-dot" style="background: #D4A36E"></span>
-                暖橡原木
+                <span data-i18n="presetDeskOak">Warm Oak</span>
               </button>
               <button type="button" class="swatch-btn" data-desk="#7B553A" data-mat="#2B303D" data-mouse="#E8E4DC" data-kb="retro">
                 <span class="swatch-dot" style="background: #7B553A"></span>
-                深胡桃木
+                <span data-i18n="presetDeskWalnut">Dark Walnut</span>
               </button>
               <button type="button" class="swatch-btn" data-desk="#F2D7D5" data-mat="#7A5B6B" data-mouse="#FFF5F8" data-kb="sakura">
                 <span class="swatch-dot" style="background: #F2D7D5"></span>
-                樱花奶木
+                <span data-i18n="presetDeskSakura">Sakura Wood</span>
               </button>
               <button type="button" class="swatch-btn" data-desk="#F0F2F7" data-mat="#9BA6BE" data-mouse="#FFFFFF" data-kb="minimal">
                 <span class="swatch-dot" style="background: #F0F2F7"></span>
-                极简纯白
+                <span data-i18n="presetDeskMinimal">Pure Minimal</span>
               </button>
               <button type="button" class="swatch-btn" data-desk="#303647" data-mat="#1B1F2E" data-mouse="#2B3245" data-kb="cyber">
                 <span class="swatch-dot" style="background: #303647"></span>
-                赛博碳灰
+                <span data-i18n="presetDeskCyber">Cyber Carbon</span>
               </button>
             </div>
 
             <div class="color-grid">
               <label class="color-item">
-                <span>桌面木色</span>
+                <span data-i18n="lblDeskColor">Desk Wood</span>
                 <input id="opt-desk-color" type="color" value="#D4A36E" />
               </label>
               <label class="color-item">
-                <span>桌垫颜色</span>
+                <span data-i18n="lblDeskMatColor">Desk Mat</span>
                 <input id="opt-desk-mat-color" type="color" value="#3B435A" />
               </label>
               <label class="color-item">
-                <span>鼠标外壳色</span>
+                <span data-i18n="lblMouseColor">Mouse Shell</span>
                 <input id="opt-mouse-color" type="color" value="#F5F3EE" />
               </label>
               <div class="color-item select-inline">
-                <span>键盘主题</span>
+                <span data-i18n="lblKbTheme">Keyboard Theme</span>
                 <select id="opt-kb-theme">
-                  <option value="retro">经典复古</option>
-                  <option value="minimal">奶白极简</option>
-                  <option value="cyber">赛博霓虹</option>
-                  <option value="sakura">樱花粉甜</option>
+                  <option value="retro" data-i18n="kbThemeRetro">Classic Retro</option>
+                  <option value="minimal" data-i18n="kbThemeMinimal">Milk Minimal</option>
+                  <option value="cyber" data-i18n="kbThemeCyber">Cyber Neon</option>
+                  <option value="sakura" data-i18n="kbThemeSakura">Sakura Sweet</option>
                 </select>
               </div>
             </div>
           </section>
 
           <section class="card">
-            <h2>角色站位微调</h2>
+            <h2 data-i18n="secCalibrationTitle">Avatar Position Fine-Tune</h2>
             <div class="slider-group">
               <label>
-                <span>高度微调 (Y)</span>
+                <span data-i18n="lblAvatarY">Vertical Offset (Y)</span>
                 <output id="val-avatar-y">0.00</output>
               </label>
               <input id="opt-avatar-y" type="range" min="-0.4" max="0.4" step="0.02" value="0" />
             </div>
             <div class="slider-group">
               <label>
-                <span>前后微调 (Z)</span>
+                <span data-i18n="lblAvatarZ">Depth Offset (Z)</span>
                 <output id="val-avatar-z">0.00</output>
               </label>
               <input id="opt-avatar-z" type="range" min="-0.4" max="0.4" step="0.02" value="0" />
             </div>
             <div class="slider-group">
               <label>
-                <span>角色体型缩放</span>
+                <span data-i18n="lblAvatarScale">Avatar Body Scale</span>
                 <output id="val-avatar-scale">100%</output>
               </label>
               <input id="opt-avatar-scale" type="range" min="0.7" max="1.4" step="0.02" value="1" />
@@ -160,43 +160,43 @@
           </section>
         </div>
 
-        <!-- Tab 2: 音乐律动 -->
+        <!-- Tab 2: Music -->
         <div class="tab-panel" data-panel="music">
           <section class="card">
-            <h2>音频监听与 Bloom 粒子</h2>
+            <h2 data-i18n="secMusicTitle">System Audio &amp; Bloom Particles</h2>
             <label class="toggle-row">
-              <span>监听系统播放音频</span>
+              <span data-i18n="lblAudioReactive">Listen to System Audio</span>
               <input id="opt-audio-reactive" class="switch" type="checkbox" />
             </label>
             <div class="field-row">
-              <label for="opt-music-style">音乐特效样式（单选）</label>
+              <label for="opt-music-style" data-i18n="lblMusicStyle">Effect Style</label>
               <select id="opt-music-style">
-                <option value="back_halo">脑后音乐律动光圈</option>
-                <option value="ear_waves">双耳声波扩散粒子</option>
-                <option value="body_notes">周身五彩漂浮音符</option>
+                <option value="back_halo" data-i18n="musicStyleBackHalo">3-Ring Liquid Sound Halo</option>
+                <option value="ear_waves" data-i18n="musicStyleEarWaves">Dual-Ear Sound Waves</option>
+                <option value="body_notes" data-i18n="musicStyleBodyNotes">Floating Colorful Notes</option>
               </select>
             </div>
             <label class="toggle-row">
-              <span>霓虹多彩流光模式</span>
+              <span data-i18n="lblMusicRainbow">Neon Rainbow Flow</span>
               <input id="opt-music-rainbow" class="switch" type="checkbox" />
             </label>
             <div class="slider-group">
               <label>
-                <span>粒子区域大小</span>
+                <span data-i18n="lblMusicScale">Particle Region Size</span>
                 <output id="val-music-scale">100%</output>
               </label>
               <input id="opt-music-scale" type="range" min="0.6" max="1.6" step="0.05" value="1" />
             </div>
             <div class="slider-group">
               <label>
-                <span>响应强度（灵敏度）</span>
+                <span data-i18n="lblAudioSens">Response Intensity</span>
                 <output id="val-audio-sens">100%</output>
               </label>
               <input id="opt-audio-sens" type="range" min="0.4" max="2.2" step="0.1" value="1" />
             </div>
             <div class="slider-group">
               <label>
-                <span>Bloom 霓虹辉光强度</span>
+                <span data-i18n="lblBloom">Bloom Glow Intensity</span>
                 <output id="val-bloom">140%</output>
               </label>
               <input id="opt-music-bloom" type="range" min="0.5" max="2.2" step="0.1" value="1.4" />
@@ -204,126 +204,135 @@
           </section>
         </div>
 
-        <!-- Tab 3: 键鼠交互 -->
+        <!-- Tab 3: Input -->
         <div class="tab-panel" data-panel="input">
           <section class="card">
-            <h2>键盘与鼠标同步</h2>
+            <h2 data-i18n="secInputTitle">Keyboard &amp; Mouse Sync</h2>
             <div class="field-row">
-              <label for="opt-layout">机械键盘布局</label>
+              <label for="opt-layout" data-i18n="lblKbLayout">Mechanical Keyboard Layout</label>
               <select id="opt-layout">
-                <option value="104">104 键全尺寸 (含小键盘，默认)</option>
-                <option value="98">98 键紧凑小键盘</option>
-                <option value="65">65% 迷你布局</option>
+                <option value="104" data-i18n="layout104">104-Key Full Size (Default)</option>
+                <option value="98" data-i18n="layout98">98-Key Compact Numpad</option>
+                <option value="65" data-i18n="layout65">65% Mini Layout</option>
               </select>
             </div>
             <label class="toggle-row">
-              <span>外设左右镜像（鼠标放画面右侧）</span>
+              <span data-i18n="lblMirrorDesk">Mirror Peripherals (Mouse on Right)</span>
               <input id="opt-mirror-desk" class="switch" type="checkbox" />
             </label>
             <label class="toggle-row">
-              <span>显示键帽字符</span>
+              <span data-i18n="lblKeyLabels">Show Keycap Legends</span>
               <input id="opt-key-labels" class="switch" type="checkbox" />
             </label>
             <label class="toggle-row">
-              <span>按键飘出字符提示（含 Shift 符号，无背景）</span>
+              <span data-i18n="lblFloatingChars">Floating Key Popups (Shift Symbols, Box-Free)</span>
               <input id="opt-floating-chars" class="switch" type="checkbox" />
             </label>
             <label class="toggle-row">
-              <span>隐私模式（隐藏具体按键、亮灯与飘字）</span>
+              <span data-i18n="lblPrivacy">Privacy Mode (Hide Keys, Glow &amp; Popups)</span>
               <input id="opt-privacy" class="switch" type="checkbox" />
             </label>
           </section>
 
           <section class="card">
-            <h2>姿态与无操作等待时间</h2>
+            <h2 data-i18n="secPoseTitle">Posture &amp; Idle Timeout</h2>
             <label class="toggle-row">
-              <span>头部最低平视（禁止低头）</span>
+              <span data-i18n="lblPreventLookDown">Keep Head Level (Prevent Looking Down)</span>
               <input id="opt-prevent-look-down" class="switch" type="checkbox" />
             </label>
             <div class="slider-group">
               <label>
-                <span>无操作触发时间（听歌律动 / 休眠共用）</span>
+                <span data-i18n="lblSleepTimeout">Idle Timeout (Music Dance / Sleep)</span>
                 <output id="val-sleep">10s</output>
               </label>
               <input id="opt-sleep" type="range" min="3" max="300" step="1" value="10" />
             </div>
             <div class="preset-row" id="idle-presets">
-              <button type="button" class="chip-btn" data-secs="3">3 秒</button>
-              <button type="button" class="chip-btn" data-secs="5">5 秒</button>
-              <button type="button" class="chip-btn" data-secs="10">10 秒</button>
-              <button type="button" class="chip-btn" data-secs="30">30 秒</button>
-              <button type="button" class="chip-btn" data-secs="180">3 分钟</button>
+              <button type="button" class="chip-btn" data-secs="3" data-i18n="chip3s">3s</button>
+              <button type="button" class="chip-btn" data-secs="5" data-i18n="chip5s">5s</button>
+              <button type="button" class="chip-btn" data-secs="10" data-i18n="chip10s">10s</button>
+              <button type="button" class="chip-btn" data-secs="30" data-i18n="chip30s">30s</button>
+              <button type="button" class="chip-btn" data-secs="180" data-i18n="chip3m">3 min</button>
             </div>
           </section>
         </div>
 
-        <!-- Tab 4: 窗口系统 -->
+        <!-- Tab 4: System -->
         <div class="tab-panel" data-panel="system">
           <section class="card">
-            <h2>窗口与直播采集</h2>
+            <h2 data-i18n="secSystemTitle">Window &amp; System</h2>
+            <div class="field-row">
+              <label for="opt-language" data-i18n="lblLanguage">Language / 语言</label>
+              <select id="opt-language">
+                <option value="auto" data-i18n="langAuto">Follow System (Auto)</option>
+                <option value="zh" data-i18n="langZh">简体中文</option>
+                <option value="en" data-i18n="langEn">English</option>
+              </select>
+            </div>
             <div class="slider-group">
               <label>
-                <span>挂件窗口大小</span>
+                <span data-i18n="lblWindowScale">Widget Window Size</span>
                 <output id="val-scale">100%</output>
               </label>
               <input id="opt-scale" type="range" min="0.6" max="1.5" step="0.01" value="1" />
             </div>
             <div class="slider-group">
               <label>
-                <span>挂件不透明度</span>
+                <span data-i18n="lblOpacity">Widget Opacity</span>
                 <output id="val-opacity">100%</output>
               </label>
               <input id="opt-opacity" type="range" min="0.25" max="1" step="0.05" value="1" />
             </div>
             <div class="field-row">
-              <label for="opt-chroma">直播抠像幕布</label>
+              <label for="opt-chroma" data-i18n="lblChroma">Stream Chroma Key</label>
               <select id="opt-chroma">
-                <option value="none">透明桌面（默认）</option>
-                <option value="green">绿幕 (#00FF00)</option>
-                <option value="blue">蓝幕 (#0000FF)</option>
-                <option value="magenta">品红幕 (#FF00FF)</option>
+                <option value="none" data-i18n="chromaNone">Transparent Desktop (Default)</option>
+                <option value="green" data-i18n="chromaGreen">Green Screen (#00FF00)</option>
+                <option value="blue" data-i18n="chromaBlue">Blue Screen (#0000FF)</option>
+                <option value="magenta" data-i18n="chromaMagenta">Magenta Screen (#FF00FF)</option>
               </select>
             </div>
             <label class="toggle-row">
-              <span>始终置顶（含无边框全屏守卫）</span>
+              <span data-i18n="lblTopmost">Always on Top (Borderless Fullscreen Guard)</span>
               <input id="opt-topmost" class="switch" type="checkbox" />
             </label>
             <label class="toggle-row">
-              <span>开机自启动（登录 Windows 时自动运行）</span>
+              <span data-i18n="lblAutoStart">Launch at Windows Startup</span>
               <input id="opt-autostart" class="switch" type="checkbox" />
             </label>
             <label class="toggle-row">
-              <span>锁定鼠标穿透（按住 Alt 临时操作）</span>
+              <span data-i18n="lblClickThrough">Lock Click-Through (Hold Alt to Interact)</span>
               <input id="opt-lock" class="switch" type="checkbox" />
             </label>
           </section>
         </div>
 
-        <!-- Tab 5: 帮助 -->
+        <!-- Tab 5: Help -->
         <div class="tab-panel" data-panel="help">
           <section class="card about-card">
             <div class="about-hero">
-              <img class="about-avatar" src="/icon.png" alt="键鼠桌面精灵" />
+              <img class="about-avatar" src="/icon.png" alt="KeyMouse Desktop Sprite" />
               <div>
-                <h2 class="about-title">键鼠桌面精灵</h2>
-                <p class="subtitle">Windows 3D 毛绒键鼠联动与音乐律动桌面伴侣</p>
+                <h2 class="about-title">KeyMouse Desktop Sprite</h2>
+                <p class="subtitle" data-i18n="aboutSubtitle">Windows 3D Plush Key-Mouse &amp; Music Desktop Companion</p>
               </div>
             </div>
 
             <div class="info-list">
               <div class="info-row">
-                <span class="info-label">程序版本</span>
-                <span id="help-app-version" class="info-pill">v1.0.1</span>
+                <span class="info-label" data-i18n="lblVersion">Version</span>
+                <span id="help-app-version" class="info-pill">v1.0.2</span>
               </div>
               <div class="info-row repo-row">
-                <span class="info-label">项目仓库</span>
+                <span class="info-label" data-i18n="lblRepo">Repository</span>
                 <div class="repo-box">
                   <button
                     id="btn-open-repo"
                     type="button"
                     class="repo-link"
                     data-url="https://github.com/halaziliuyidi/KeyboardAni"
-                    title="在浏览器中打开仓库"
+                    data-i18n-title="repoOpenTooltip"
+                    title="Open repository in browser"
                   >
                     https://github.com/halaziliuyidi/KeyboardAni
                   </button>
@@ -332,8 +341,9 @@
                     type="button"
                     class="btn-copy"
                     data-url="https://github.com/halaziliuyidi/KeyboardAni"
+                    data-i18n="btnCopy"
                   >
-                    复制
+                    Copy
                   </button>
                 </div>
               </div>
@@ -341,20 +351,20 @@
           </section>
 
           <section class="card tips-card">
-            <h2>快捷交互提示</h2>
+            <h2 data-i18n="secTipsTitle">Quick Tips</h2>
             <ul>
-              <li><strong>按住头部</strong>：摸头互动（触发眯眼开心笑）</li>
-              <li><strong>按住身体或桌面</strong>：拖拽挂件到屏幕任意位置</li>
-              <li><strong>右键挂件</strong>：快速打开本设置窗口</li>
-              <li><strong>锁定穿透后</strong>：按住 <code>Alt</code> 键可临时拖拽或右键打开设置</li>
+              <li data-i18n-html="tipPetHeadHtml"><strong>Hold Head</strong>: Pet the character for a happy squinting smile</li>
+              <li data-i18n-html="tipDragHtml"><strong>Drag Body or Desk</strong>: Move the widget anywhere on screen</li>
+              <li data-i18n-html="tipRightClickHtml"><strong>Right-Click Widget</strong>: Open this settings window</li>
+              <li data-i18n-html="tipClickThroughHtml"><strong>Click-Through Locked</strong>: Hold <code>Alt</code> to drag or right-click</li>
             </ul>
           </section>
         </div>
       </main>
 
       <footer class="settings-footer">
-        <button id="btn-reset-pos" class="btn" type="button">重置窗口位置</button>
-        <button id="btn-quit-app" class="btn danger" type="button">退出程序</button>
+        <button id="btn-reset-pos" class="btn" type="button" data-i18n="btnResetPos">Reset Position</button>
+        <button id="btn-quit-app" class="btn danger" type="button" data-i18n="btnQuit">Quit App</button>
       </footer>
     </div>
     <script type="module" src="/src/settings.ts"></script>

@@ -5,11 +5,13 @@ mod tray;
 mod window;
 
 use audio::loopback::start_audio_loopback_listener;
-use config::{load_settings, save_settings, AppSettings};
+use config::{
+    detect_system_language, load_settings, resolve_language, save_settings, AppSettings,
+};
 use input::raw_input::start_raw_input_listener;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, State};
-use tray::{setup_tray, SharedSettings};
+use tray::{setup_tray, update_tray_language, SharedSettings};
 use window::autostart::sync_auto_start;
 use window::overlay::{
     apply_window_settings, open_or_focus_settings_window, position_window_default_or_saved,
@@ -25,6 +27,11 @@ fn get_settings(state: State<SharedSettings>) -> AppSettings {
 #[tauri::command]
 fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+fn get_system_language() -> String {
+    detect_system_language().to_string()
 }
 
 #[tauri::command]
@@ -57,12 +64,14 @@ fn update_settings(
     mut next: AppSettings,
 ) -> Result<AppSettings, String> {
     next.sanitize();
-    let auto_start_changed = {
+    let (auto_start_changed, lang_changed) = {
         let mut guard = state
             .0
             .lock()
             .map_err(|_| "settings lock poisoned".to_string())?;
-        let changed = guard.auto_start != next.auto_start;
+        let auto_changed = guard.auto_start != next.auto_start;
+        let resolved_changed =
+            resolve_language(&guard.language) != resolve_language(&next.language);
         if next.window_x.is_none() {
             next.window_x = guard.window_x;
         }
@@ -70,13 +79,16 @@ fn update_settings(
             next.window_y = guard.window_y;
         }
         *guard = next.clone();
-        changed
+        (auto_changed, resolved_changed)
     };
     if auto_start_changed {
         sync_auto_start(next.auto_start)?;
     }
     save_settings(&next)?;
     apply_window_settings(&app, &next);
+    if lang_changed {
+        update_tray_language(&app, resolve_language(&next.language));
+    }
     let _ = app.emit("settings-changed", &next);
     Ok(next)
 }
@@ -140,6 +152,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             get_app_version,
+            get_system_language,
             preview_window_scale,
             open_external_url,
             update_settings,
@@ -163,7 +176,8 @@ pub fn run() {
             if initial_settings.auto_start {
                 let _ = sync_auto_start(true);
             }
-            setup_tray(&handle)?;
+            let initial_lang = resolve_language(&initial_settings.language);
+            setup_tray(&handle, initial_lang)?;
             apply_window_settings(&handle, &initial_settings);
             position_window_default_or_saved(&handle, &initial_settings);
             start_raw_input_listener(handle.clone());

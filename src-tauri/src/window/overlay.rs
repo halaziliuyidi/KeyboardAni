@@ -1,4 +1,4 @@
-use crate::config::{AppSettings, BASE_WINDOW_HEIGHT, BASE_WINDOW_WIDTH};
+use crate::config::{resolve_language, AppSettings, BASE_WINDOW_HEIGHT, BASE_WINDOW_WIDTH};
 use std::sync::Mutex;
 use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
 
@@ -99,6 +99,15 @@ pub fn apply_window_settings(app: &AppHandle, settings: &AppSettings) {
         let _ = win.set_always_on_top(settings.always_on_top);
     }
 
+    if let Some(swin) = app.get_webview_window("settings") {
+        let title = if resolve_language(&settings.language) == "zh" {
+            "KeyMouse Desktop Sprite 设置"
+        } else {
+            "KeyMouse Desktop Sprite - Settings"
+        };
+        let _ = swin.set_title(title);
+    }
+
     apply_click_through_state(app);
 }
 
@@ -137,7 +146,7 @@ pub fn open_or_focus_settings_window(app: &AppHandle) -> Result<(), String> {
     }
 
     let builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
-        .title("键鼠桌面精灵 设置")
+        .title("KeyMouse Desktop Sprite - Settings")
         .inner_size(480.0, 620.0)
         .min_inner_size(420.0, 500.0)
         .resizable(true)

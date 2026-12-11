@@ -6,6 +6,8 @@ src-tauri/target/
 src-tauri/gen/schemas/
 
 # Tooling & temporary artifacts
+.opencode/
+opencode.jsonc
 .playwright-mcp/
 *.log
 npm-debug.log*

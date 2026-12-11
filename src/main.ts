@@ -6,7 +6,13 @@ import type { RiggedAvatar } from "./avatar/SkeletonAdapter";
 import { AvatarController } from "./rig/AvatarController";
 import { DEFAULT_SETTINGS, type AppSettings } from "./types/settings";
 import {
+  resolveLanguage,
+  TRANSLATIONS,
+  type ResolvedLanguage,
+} from "./i18n/translations";
+import {
   fetchSettings,
+  getSystemLanguage,
   isTauriEnv,
   openSettingsWindow,
   setHoverInteractive,
@@ -18,11 +24,13 @@ import {
 
 const canvas = document.getElementById("stage") as HTMLCanvasElement;
 const previewBarEl = document.getElementById("preview-bar") as HTMLDivElement;
+const previewLabelEl = document.getElementById("preview-label") as HTMLSpanElement;
 const previewMusicBtn = document.getElementById("preview-music-btn") as HTMLButtonElement;
 const previewSettingsBtn = document.getElementById("preview-settings-btn") as HTMLButtonElement;
 
 async function bootstrap(): Promise<void> {
   const deskScene = new DeskScene(canvas);
+  const systemLang: ResolvedLanguage = await getSystemLanguage();
   let settings: AppSettings = await fetchSettings();
 
   const deskRig = new DeskRig(
@@ -39,7 +47,18 @@ async function bootstrap(): Promise<void> {
   const controller = new AvatarController(currentAvatar, deskRig, deskScene.scene);
   let previewMusicOn = false;
 
+  const applyLanguageUI = (s: AppSettings) => {
+    const lang = resolveLanguage(s.language, systemLang);
+    const t = TRANSLATIONS[lang];
+    document.documentElement.lang = t.htmlLang;
+    document.title = t.mainTitle;
+    previewLabelEl.textContent = t.previewMode;
+    previewMusicBtn.textContent = previewMusicOn ? t.previewMusicStop : t.previewMusicStart;
+    previewSettingsBtn.textContent = t.previewSettings;
+  };
+
   const applyAllVisualSettings = (s: AppSettings) => {
+    applyLanguageUI(s);
     deskRig.setShowFloatingChars(s.showFloatingKeyChars);
     deskRig.setDeskAppearance(
       s.deskColor,
@@ -106,7 +125,7 @@ async function bootstrap(): Promise<void> {
     previewBarEl.classList.remove("hidden");
     previewMusicBtn.addEventListener("click", () => {
       previewMusicOn = !previewMusicOn;
-      previewMusicBtn.textContent = previewMusicOn ? "停止音乐" : "模拟音乐";
+      applyLanguageUI(settings);
       if (!previewMusicOn) {
         controller.onAudioLevel({
           level: 0,

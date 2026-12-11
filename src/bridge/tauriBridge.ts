@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { DEFAULT_SETTINGS, type AppSettings } from "../types/settings";
+import { detectBrowserLanguage, type ResolvedLanguage } from "../i18n/translations";
 import type {
   AudioLevelEvent,
   KeyInputEvent,
@@ -90,10 +91,22 @@ export async function getAppVersion(): Promise<string> {
     try {
       return await invoke<string>("get_app_version");
     } catch {
-      return "1.0.1";
+      return "1.0.2";
     }
   }
-  return "1.0.1";
+  return "1.0.2";
+}
+
+export async function getSystemLanguage(): Promise<ResolvedLanguage> {
+  if (isTauriEnv()) {
+    try {
+      const lang = await invoke<string>("get_system_language");
+      return lang === "zh" ? "zh" : "en";
+    } catch {
+      return detectBrowserLanguage();
+    }
+  }
+  return detectBrowserLanguage();
 }
 
 export async function openExternalUrl(url: string): Promise<void> {
