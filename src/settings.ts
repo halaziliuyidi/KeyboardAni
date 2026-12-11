@@ -1,0 +1,339 @@
+import "./settings.css";
+import {
+  DEFAULT_SETTINGS,
+  type AppSettings,
+  type ChromaKeyMode,
+  type KeyboardLayoutId,
+  type KeyboardThemeId,
+  type MusicEffectStyle,
+} from "./types/settings";
+import {
+  commitSettings,
+  fetchSettings,
+  isTauriEnv,
+  quitApp,
+  resetWindowPosition,
+  subscribeSettingsChanged,
+} from "./bridge/tauriBridge";
+
+const btnResetColors = document.getElementById("btn-reset-colors") as HTMLButtonElement;
+const btnResetPos = document.getElementById("btn-reset-pos") as HTMLButtonElement;
+const btnQuitApp = document.getElementById("btn-quit-app") as HTMLButtonElement;
+const furPresetsEl = document.getElementById("fur-presets") as HTMLDivElement;
+const deskPresetsEl = document.getElementById("desk-presets") as HTMLDivElement;
+
+const optFurTop = document.getElementById("opt-fur-top") as HTMLInputElement;
+const optFurBottom = document.getElementById("opt-fur-bottom") as HTMLInputElement;
+const optHeadphoneColor = document.getElementById("opt-headphone-color") as HTMLInputElement;
+const optMusicColor = document.getElementById("opt-music-color") as HTMLInputElement;
+const optShowHeadphones = document.getElementById("opt-show-headphones") as HTMLInputElement;
+
+const optDeskColor = document.getElementById("opt-desk-color") as HTMLInputElement;
+const optDeskMatColor = document.getElementById("opt-desk-mat-color") as HTMLInputElement;
+const optMouseColor = document.getElementById("opt-mouse-color") as HTMLInputElement;
+const optKbTheme = document.getElementById("opt-kb-theme") as HTMLSelectElement;
+
+const optAvatarY = document.getElementById("opt-avatar-y") as HTMLInputElement;
+const optAvatarZ = document.getElementById("opt-avatar-z") as HTMLInputElement;
+const optAvatarScale = document.getElementById("opt-avatar-scale") as HTMLInputElement;
+const valAvatarY = document.getElementById("val-avatar-y") as HTMLOutputElement;
+const valAvatarZ = document.getElementById("val-avatar-z") as HTMLOutputElement;
+const valAvatarScale = document.getElementById("val-avatar-scale") as HTMLOutputElement;
+
+const optLayout = document.getElementById("opt-layout") as HTMLSelectElement;
+const optMirrorDesk = document.getElementById("opt-mirror-desk") as HTMLInputElement;
+const optKeyLabels = document.getElementById("opt-key-labels") as HTMLInputElement;
+const optFloatingChars = document.getElementById("opt-floating-chars") as HTMLInputElement;
+const optPrivacy = document.getElementById("opt-privacy") as HTMLInputElement;
+const optSleep = document.getElementById("opt-sleep") as HTMLInputElement;
+const valSleep = document.getElementById("val-sleep") as HTMLOutputElement;
+
+const optAudioReactive = document.getElementById("opt-audio-reactive") as HTMLInputElement;
+const optMusicStyle = document.getElementById("opt-music-style") as HTMLSelectElement;
+const optMusicRainbow = document.getElementById("opt-music-rainbow") as HTMLInputElement;
+const optMusicBloom = document.getElementById("opt-music-bloom") as HTMLInputElement;
+const valBloom = document.getElementById("val-bloom") as HTMLOutputElement;
+const optAudioSens = document.getElementById("opt-audio-sens") as HTMLInputElement;
+const valAudioSens = document.getElementById("val-audio-sens") as HTMLOutputElement;
+
+const optScale = document.getElementById("opt-scale") as HTMLInputElement;
+const valScale = document.getElementById("val-scale") as HTMLOutputElement;
+const optOpacity = document.getElementById("opt-opacity") as HTMLInputElement;
+const valOpacity = document.getElementById("val-opacity") as HTMLOutputElement;
+const optChroma = document.getElementById("opt-chroma") as HTMLSelectElement;
+const optTopmost = document.getElementById("opt-topmost") as HTMLInputElement;
+const optAutoStart = document.getElementById("opt-autostart") as HTMLInputElement;
+const optLock = document.getElementById("opt-lock") as HTMLInputElement;
+
+let current: AppSettings = { ...DEFAULT_SETTINGS };
+
+function syncUI(s: AppSettings): void {
+  current = { ...DEFAULT_SETTINGS, ...s };
+
+  optFurTop.value = current.furColorTop;
+  optFurBottom.value = current.furColorBottom;
+  optHeadphoneColor.value = current.headphoneColor;
+  optMusicColor.value = current.musicParticleColor;
+  optShowHeadphones.checked = current.showHeadphones;
+
+  optDeskColor.value = current.deskColor;
+  optDeskMatColor.value = current.deskMatColor;
+  optMouseColor.value = current.mouseColor;
+  optKbTheme.value = current.keyboardTheme;
+
+  optAvatarY.value = String(current.avatarOffsetY);
+  valAvatarY.textContent = current.avatarOffsetY.toFixed(2);
+
+  optAvatarZ.value = String(current.avatarOffsetZ);
+  valAvatarZ.textContent = current.avatarOffsetZ.toFixed(2);
+
+  optAvatarScale.value = String(current.avatarScale);
+  valAvatarScale.textContent = `${Math.round(current.avatarScale * 100)}%`;
+
+  optLayout.value = current.keyboardLayout;
+  optMirrorDesk.checked = current.mirrorDesk;
+  optKeyLabels.checked = current.showKeyLabels;
+  optFloatingChars.checked = current.showFloatingKeyChars;
+  optPrivacy.checked = current.privacyMode;
+
+  optSleep.value = String(current.sleepTimeoutSecs);
+  valSleep.textContent = `${current.sleepTimeoutSecs}s`;
+
+  optAudioReactive.checked = current.audioReactive;
+  optMusicStyle.value = current.musicEffectStyle;
+  optMusicRainbow.checked = current.musicRainbowMode;
+  optMusicBloom.value = String(current.musicBloomIntensity);
+  valBloom.textContent = `${Math.round(current.musicBloomIntensity * 100)}%`;
+  optAudioSens.value = String(current.audioSensitivity);
+  valAudioSens.textContent = `${Math.round(current.audioSensitivity * 100)}%`;
+
+  optScale.value = String(current.scale);
+  valScale.textContent = `${Math.round(current.scale * 100)}%`;
+
+  optOpacity.value = String(current.opacity);
+  valOpacity.textContent = `${Math.round(current.opacity * 100)}%`;
+
+  optChroma.value = current.chromaKey;
+  optTopmost.checked = current.alwaysOnTop;
+  optAutoStart.checked = current.autoStart;
+  optLock.checked = current.clickThroughLocked;
+}
+
+async function patch(partial: Partial<AppSettings>): Promise<void> {
+  const next: AppSettings = { ...current, ...partial };
+  current = next;
+  syncUI(next);
+  try {
+    const saved = await commitSettings(next);
+    syncUI(saved);
+  } catch (err) {
+    console.error("Failed to save settings:", err);
+  }
+}
+
+async function init(): Promise<void> {
+  syncUI(await fetchSettings());
+
+  await subscribeSettingsChanged((next) => {
+    syncUI(next);
+  });
+
+  furPresetsEl.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".swatch-btn");
+    if (!btn) return;
+    const top = btn.dataset.top;
+    const bottom = btn.dataset.bottom;
+    if (top && bottom) {
+      void patch({ furColorTop: top, furColorBottom: bottom });
+    }
+  });
+
+  deskPresetsEl.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".swatch-btn");
+    if (!btn) return;
+    const desk = btn.dataset.desk;
+    const mat = btn.dataset.mat;
+    const mouse = btn.dataset.mouse;
+    const kb = btn.dataset.kb as KeyboardThemeId | undefined;
+    if (desk && mat && mouse && kb) {
+      void patch({
+        deskColor: desk,
+        deskMatColor: mat,
+        mouseColor: mouse,
+        keyboardTheme: kb,
+      });
+    }
+  });
+
+  optFurTop.addEventListener("input", () => {
+    void patch({ furColorTop: optFurTop.value.toUpperCase() });
+  });
+
+  optFurBottom.addEventListener("input", () => {
+    void patch({ furColorBottom: optFurBottom.value.toUpperCase() });
+  });
+
+  optHeadphoneColor.addEventListener("input", () => {
+    void patch({ headphoneColor: optHeadphoneColor.value.toUpperCase() });
+  });
+
+  optMusicColor.addEventListener("input", () => {
+    void patch({ musicParticleColor: optMusicColor.value.toUpperCase() });
+  });
+
+  optShowHeadphones.addEventListener("change", () => {
+    void patch({ showHeadphones: optShowHeadphones.checked });
+  });
+
+  optDeskColor.addEventListener("input", () => {
+    void patch({ deskColor: optDeskColor.value.toUpperCase() });
+  });
+
+  optDeskMatColor.addEventListener("input", () => {
+    void patch({ deskMatColor: optDeskMatColor.value.toUpperCase() });
+  });
+
+  optMouseColor.addEventListener("input", () => {
+    void patch({ mouseColor: optMouseColor.value.toUpperCase() });
+  });
+
+  optKbTheme.addEventListener("change", () => {
+    void patch({ keyboardTheme: optKbTheme.value as KeyboardThemeId });
+  });
+
+  btnResetColors.addEventListener("click", () => {
+    void patch({
+      furColorTop: DEFAULT_SETTINGS.furColorTop,
+      furColorBottom: DEFAULT_SETTINGS.furColorBottom,
+      headphoneColor: DEFAULT_SETTINGS.headphoneColor,
+      musicParticleColor: DEFAULT_SETTINGS.musicParticleColor,
+      deskColor: DEFAULT_SETTINGS.deskColor,
+      deskMatColor: DEFAULT_SETTINGS.deskMatColor,
+      mouseColor: DEFAULT_SETTINGS.mouseColor,
+      keyboardTheme: DEFAULT_SETTINGS.keyboardTheme,
+      musicBloomIntensity: DEFAULT_SETTINGS.musicBloomIntensity,
+      musicRainbowMode: DEFAULT_SETTINGS.musicRainbowMode,
+    });
+  });
+
+  btnResetPos.addEventListener("click", () => {
+    void resetWindowPosition();
+  });
+
+  btnQuitApp.addEventListener("click", () => {
+    void quitApp();
+  });
+
+  optAvatarY.addEventListener("input", () => {
+    valAvatarY.textContent = Number(optAvatarY.value).toFixed(2);
+    void patch({ avatarOffsetY: Number(optAvatarY.value) });
+  });
+
+  optAvatarZ.addEventListener("input", () => {
+    valAvatarZ.textContent = Number(optAvatarZ.value).toFixed(2);
+    void patch({ avatarOffsetZ: Number(optAvatarZ.value) });
+  });
+
+  optAvatarScale.addEventListener("input", () => {
+    const v = Number(optAvatarScale.value);
+    valAvatarScale.textContent = `${Math.round(v * 100)}%`;
+    void patch({ avatarScale: v });
+  });
+
+  optLayout.addEventListener("change", () => {
+    void patch({ keyboardLayout: optLayout.value as KeyboardLayoutId });
+  });
+
+  optMirrorDesk.addEventListener("change", () => {
+    void patch({ mirrorDesk: optMirrorDesk.checked });
+  });
+
+  optKeyLabels.addEventListener("change", () => {
+    void patch({ showKeyLabels: optKeyLabels.checked });
+  });
+
+  optFloatingChars.addEventListener("change", () => {
+    void patch({ showFloatingKeyChars: optFloatingChars.checked });
+  });
+
+  optPrivacy.addEventListener("change", () => {
+    void patch({ privacyMode: optPrivacy.checked });
+  });
+
+  optSleep.addEventListener("input", () => {
+    const secs = Number(optSleep.value);
+    valSleep.textContent = `${secs}s`;
+    void patch({ sleepTimeoutSecs: secs });
+  });
+
+  optAudioReactive.addEventListener("change", () => {
+    void patch({ audioReactive: optAudioReactive.checked });
+  });
+
+  optMusicStyle.addEventListener("change", () => {
+    void patch({ musicEffectStyle: optMusicStyle.value as MusicEffectStyle });
+  });
+
+  optMusicRainbow.addEventListener("change", () => {
+    void patch({ musicRainbowMode: optMusicRainbow.checked });
+  });
+
+  optMusicBloom.addEventListener("input", () => {
+    const v = Number(optMusicBloom.value);
+    valBloom.textContent = `${Math.round(v * 100)}%`;
+    void patch({ musicBloomIntensity: v });
+  });
+
+  optAudioSens.addEventListener("input", () => {
+    const v = Number(optAudioSens.value);
+    valAudioSens.textContent = `${Math.round(v * 100)}%`;
+    void patch({ audioSensitivity: v });
+  });
+
+  optScale.addEventListener("input", () => {
+    valScale.textContent = `${Math.round(Number(optScale.value) * 100)}%`;
+  });
+  optScale.addEventListener("change", () => {
+    void patch({ scale: Number(optScale.value) });
+  });
+
+  optOpacity.addEventListener("input", () => {
+    const v = Number(optOpacity.value);
+    valOpacity.textContent = `${Math.round(v * 100)}%`;
+    void patch({ opacity: v });
+  });
+
+  optChroma.addEventListener("change", () => {
+    void patch({ chromaKey: optChroma.value as ChromaKeyMode });
+  });
+
+  optTopmost.addEventListener("change", () => {
+    void patch({ alwaysOnTop: optTopmost.checked });
+  });
+
+  optAutoStart.addEventListener("change", () => {
+    void patch({ autoStart: optAutoStart.checked });
+  });
+
+  optLock.addEventListener("change", () => {
+    void patch({ clickThroughLocked: optLock.checked });
+  });
+
+  window.addEventListener("focus", () => {
+    void fetchSettings().then(syncUI);
+  });
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (isTauriEnv()) {
+        import("@tauri-apps/api/window").then(({ getCurrentWindow }) => {
+          void getCurrentWindow().hide();
+        });
+      } else {
+        window.close();
+      }
+    }
+  });
+}
+
+void init();

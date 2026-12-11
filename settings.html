@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%235b6ee1'/%3E%3Ccircle cx='16' cy='12' r='6' fill='%23ffe4d0'/%3E%3Crect x='6' y='21' width='20' height='6' rx='2' fill='%23f4f6ff'/%3E%3C/svg%3E" />
+    <title>KeyboardAni 设置</title>
+  </head>
+  <body>
+    <div id="settings-root" class="settings-shell">
+      <header class="settings-header">
+        <div>
+          <h1>KeyboardAni</h1>
+          <p class="subtitle">毛绒音乐桌面精灵</p>
+        </div>
+        <span class="badge">v1.0.0</span>
+      </header>
+
+      <main class="settings-content">
+        <section class="card">
+          <h2>毛发渐变与角色外观</h2>
+
+          <div class="preset-row" id="fur-presets">
+            <button type="button" class="swatch-btn" data-top="#F8F0E3" data-bottom="#E4C09B">
+              <span class="swatch-dot" style="background: linear-gradient(180deg, #F8F0E3, #E4C09B)"></span>
+              奶白焦糖
+            </button>
+            <button type="button" class="swatch-btn" data-top="#FFF2F6" data-bottom="#F7AFC5">
+              <span class="swatch-dot" style="background: linear-gradient(180deg, #FFF2F6, #F7AFC5)"></span>
+              樱花粉白
+            </button>
+            <button type="button" class="swatch-btn" data-top="#F0FFF8" data-bottom="#9EE6C8">
+              <span class="swatch-dot" style="background: linear-gradient(180deg, #F0FFF8, #9EE6C8)"></span>
+              薄荷奶绿
+            </button>
+            <button type="button" class="swatch-btn" data-top="#F3F0FF" data-bottom="#BBA9F8">
+              <span class="swatch-dot" style="background: linear-gradient(180deg, #F3F0FF, #BBA9F8)"></span>
+              香芋淡紫
+            </button>
+            <button type="button" class="swatch-btn" data-top="#F0F8FF" data-bottom="#9BC8FA">
+              <span class="swatch-dot" style="background: linear-gradient(180deg, #F0F8FF, #9BC8FA)"></span>
+              晴空云蓝
+            </button>
+          </div>
+
+          <div class="color-grid">
+            <label class="color-item">
+              <span>毛发顶部色</span>
+              <input id="opt-fur-top" type="color" value="#F8F0E3" />
+            </label>
+            <label class="color-item">
+              <span>毛发底部色</span>
+              <input id="opt-fur-bottom" type="color" value="#E4C09B" />
+            </label>
+            <label class="color-item">
+              <span>耳机颜色</span>
+              <input id="opt-headphone-color" type="color" value="#1ED760" />
+            </label>
+            <label class="color-item">
+              <span>音乐粒子主色</span>
+              <input id="opt-music-color" type="color" value="#4CE8FF" />
+            </label>
+          </div>
+
+          <label class="toggle-row">
+            <span>显示头戴耳机</span>
+            <input id="opt-show-headphones" type="checkbox" />
+          </label>
+
+          <div class="slider-group">
+            <label>
+              <span>角色高度微调 (Y)</span>
+              <output id="val-avatar-y">0.00</output>
+            </label>
+            <input id="opt-avatar-y" type="range" min="-0.4" max="0.4" step="0.02" value="0" />
+          </div>
+
+          <div class="slider-group">
+            <label>
+              <span>角色前后微调 (Z)</span>
+              <output id="val-avatar-z">0.00</output>
+            </label>
+            <input id="opt-avatar-z" type="range" min="-0.4" max="0.4" step="0.02" value="0" />
+          </div>
+
+          <div class="slider-group">
+            <label>
+              <span>角色体型缩放</span>
+              <output id="val-avatar-scale">100%</output>
+            </label>
+            <input id="opt-avatar-scale" type="range" min="0.7" max="1.4" step="0.02" value="1" />
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>桌面与外设配色</h2>
+
+          <div class="preset-row" id="desk-presets">
+            <button type="button" class="swatch-btn" data-desk="#D4A36E" data-mat="#3B435A" data-mouse="#F5F3EE" data-kb="retro">
+              <span class="swatch-dot" style="background: #D4A36E"></span>
+              暖橡原木
+            </button>
+            <button type="button" class="swatch-btn" data-desk="#7B553A" data-mat="#2B303D" data-mouse="#E8E4DC" data-kb="retro">
+              <span class="swatch-dot" style="background: #7B553A"></span>
+              深胡桃木
+            </button>
+            <button type="button" class="swatch-btn" data-desk="#F2D7D5" data-mat="#7A5B6B" data-mouse="#FFF5F8" data-kb="sakura">
+              <span class="swatch-dot" style="background: #F2D7D5"></span>
+              樱花奶木
+            </button>
+            <button type="button" class="swatch-btn" data-desk="#F0F2F7" data-mat="#9BA6BE" data-mouse="#FFFFFF" data-kb="minimal">
+              <span class="swatch-dot" style="background: #F0F2F7"></span>
+              极简纯白
+            </button>
+            <button type="button" class="swatch-btn" data-desk="#303647" data-mat="#1B1F2E" data-mouse="#2B3245" data-kb="cyber">
+              <span class="swatch-dot" style="background: #303647"></span>
+              赛博碳灰
+            </button>
+          </div>
+
+          <div class="color-grid">
+            <label class="color-item">
+              <span>桌面木色</span>
+              <input id="opt-desk-color" type="color" value="#D4A36E" />
+            </label>
+            <label class="color-item">
+              <span>桌垫颜色</span>
+              <input id="opt-desk-mat-color" type="color" value="#3B435A" />
+            </label>
+            <label class="color-item">
+              <span>鼠标外壳色</span>
+              <input id="opt-mouse-color" type="color" value="#F5F3EE" />
+            </label>
+            <div class="color-item select-inline">
+              <span>键盘主题</span>
+              <select id="opt-kb-theme">
+                <option value="retro">经典复古</option>
+                <option value="minimal">奶白极简</option>
+                <option value="cyber">赛博霓虹</option>
+                <option value="sakura">樱花粉甜</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="footer-actions">
+            <button id="btn-reset-colors" class="btn" type="button">恢复全部默认配色</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>音乐 Bloom 粒子与 6 种听歌律动</h2>
+          <label class="toggle-row">
+            <span>监听系统播放音频</span>
+            <input id="opt-audio-reactive" type="checkbox" />
+          </label>
+          <div class="field-row">
+            <label for="opt-music-style">音乐特效样式（单选）</label>
+            <select id="opt-music-style">
+              <option value="back_halo">脑后音乐律动光圈</option>
+              <option value="ear_waves">双耳声波扩散粒子</option>
+            </select>
+          </div>
+          <label class="toggle-row">
+            <span>霓虹多彩流光模式（更夸张炫彩）</span>
+            <input id="opt-music-rainbow" type="checkbox" />
+          </label>
+          <div class="slider-group">
+            <label>
+              <span>Bloom 霓虹辉光强度</span>
+              <output id="val-bloom">140%</output>
+            </label>
+            <input id="opt-music-bloom" type="range" min="0.5" max="2.2" step="0.1" value="1.4" />
+          </div>
+          <div class="slider-group">
+            <label>
+              <span>音频响应灵敏度</span>
+              <output id="val-audio-sens">100%</output>
+            </label>
+            <input id="opt-audio-sens" type="range" min="0.4" max="2.2" step="0.1" value="1" />
+          </div>
+          <p class="hint">
+            播放音乐且无键鼠操作约 2 秒后，小人会自动在 <strong>6 种听歌动作</strong>（高举双爪欢呼 / 单手 DJ 搓碟 / 桌面打鼓 / 拍手律动 / 优雅指挥家 / 左右甩臂扭扭舞）之间随机平滑切换；一有操作即刻恢复键鼠同步。
+          </p>
+        </section>
+
+        <section class="card">
+          <h2>键盘与键鼠响应</h2>
+          <div class="field-row">
+            <label for="opt-layout">机械键盘布局</label>
+            <select id="opt-layout">
+              <option value="104">104 键全尺寸 (含小键盘，默认)</option>
+              <option value="98">98 键紧凑小键盘</option>
+              <option value="65">65% 迷你布局</option>
+            </select>
+          </div>
+          <label class="toggle-row">
+            <span>外设左右镜像（鼠标放画面右侧）</span>
+            <input id="opt-mirror-desk" type="checkbox" />
+          </label>
+          <label class="toggle-row">
+            <span>显示键帽字符</span>
+            <input id="opt-key-labels" type="checkbox" />
+          </label>
+          <label class="toggle-row">
+            <span>按键飘出字符提示（仅字母/数字/符号，不含功能键）</span>
+            <input id="opt-floating-chars" type="checkbox" />
+          </label>
+          <label class="toggle-row">
+            <span>隐私模式（隐藏具体按键与键帽亮灯）</span>
+            <input id="opt-privacy" type="checkbox" />
+          </label>
+          <div class="slider-group">
+            <label>
+              <span>无操作进入休眠 (秒)</span>
+              <output id="val-sleep">180s</output>
+            </label>
+            <input id="opt-sleep" type="range" min="15" max="600" step="15" value="180" />
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>窗口与系统</h2>
+          <div class="slider-group">
+            <label>
+              <span>挂件窗口大小</span>
+              <output id="val-scale">100%</output>
+            </label>
+            <input id="opt-scale" type="range" min="0.6" max="1.5" step="0.05" value="1" />
+          </div>
+
+          <div class="slider-group">
+            <label>
+              <span>挂件不透明度</span>
+              <output id="val-opacity">100%</output>
+            </label>
+            <input id="opt-opacity" type="range" min="0.25" max="1" step="0.05" value="1" />
+          </div>
+
+          <div class="field-row">
+            <label for="opt-chroma">直播抠像幕布</label>
+            <select id="opt-chroma">
+              <option value="none">透明桌面（默认）</option>
+              <option value="green">绿幕 (#00FF00)</option>
+              <option value="blue">蓝幕 (#0000FF)</option>
+              <option value="magenta">品红幕 (#FF00FF)</option>
+            </select>
+          </div>
+
+          <label class="toggle-row">
+            <span>始终置顶（含无边框全屏守卫）</span>
+            <input id="opt-topmost" type="checkbox" />
+          </label>
+          <label class="toggle-row">
+            <span>开机自启动（登录 Windows 时自动运行）</span>
+            <input id="opt-autostart" type="checkbox" />
+          </label>
+          <label class="toggle-row">
+            <span>锁定鼠标穿透（按住 Alt 临时操作）</span>
+            <input id="opt-lock" type="checkbox" />
+          </label>
+
+          <div class="footer-actions">
+            <button id="btn-reset-pos" class="btn" type="button">重置窗口位置</button>
+            <button id="btn-quit-app" class="btn danger" type="button">退出程序</button>
+          </div>
+        </section>
+
+        <section class="card tips-card">
+          <h2>交互提示</h2>
+          <ul>
+            <li><strong>按住头部</strong>：摸头互动（触发眯眼开心笑）</li>
+            <li><strong>按住身体或桌面</strong>：拖拽挂件到屏幕任意位置</li>
+            <li><strong>右键挂件</strong>：快速打开本设置窗口</li>
+            <li><strong>锁定穿透后</strong>：按住 <code>Alt</code> 键即可临时拖拽或右键打开设置</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/src/settings.ts"></script>
+  </body>
+</html>

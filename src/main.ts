@@ -1,0 +1,250 @@
+import "./style.css";
+import { DeskScene, type HitZone } from "./scene/DeskScene";
+import { DeskRig } from "./scene/DeskRig";
+import { loadBuiltinCharacter } from "./avatar/CharacterLoader";
+import type { RiggedAvatar } from "./avatar/SkeletonAdapter";
+import { AvatarController } from "./rig/AvatarController";
+import { DEFAULT_SETTINGS, type AppSettings } from "./types/settings";
+import {
+  fetchSettings,
+  isTauriEnv,
+  openSettingsWindow,
+  setHoverInteractive,
+  startWindowDragAndPersist,
+  subscribeAudioLevel,
+  subscribeRawInputs,
+  subscribeSettingsChanged,
+} from "./bridge/tauriBridge";
+
+const canvas = document.getElementById("stage") as HTMLCanvasElement;
+const previewBarEl = document.getElementById("preview-bar") as HTMLDivElement;
+const previewMusicBtn = document.getElementById("preview-music-btn") as HTMLButtonElement;
+const previewSettingsBtn = document.getElementById("preview-settings-btn") as HTMLButtonElement;
+
+async function bootstrap(): Promise<void> {
+  const deskScene = new DeskScene(canvas);
+  let settings: AppSettings = await fetchSettings();
+
+  const deskRig = new DeskRig(
+    settings.keyboardLayout,
+    settings.showKeyLabels,
+    settings.mirrorDesk,
+    settings.keyboardTheme
+  );
+  deskScene.scene.add(deskRig.root);
+
+  const currentAvatar: RiggedAvatar = await loadBuiltinCharacter();
+  deskScene.scene.add(currentAvatar.root);
+
+  const controller = new AvatarController(currentAvatar, deskRig, deskScene.scene);
+  let previewMusicOn = false;
+
+  const applyAllVisualSettings = (s: AppSettings) => {
+    deskRig.setShowFloatingChars(s.showFloatingKeyChars);
+    deskRig.setDeskAppearance(
+      s.deskColor,
+      s.deskMatColor,
+      s.mouseColor,
+      s.headphoneColor
+    );
+    deskScene.setChromaKey(s.chromaKey);
+    deskScene.setOpacity(s.opacity);
+    controller.setPrivacyMode(s.privacyMode);
+    controller.setSleepTimeout(s.sleepTimeoutSecs);
+    controller.setAudioOptions(
+      s.audioReactive,
+      s.musicEffectStyle,
+      s.audioSensitivity,
+      s.musicBloomIntensity,
+      s.musicRainbowMode
+    );
+    controller.setHeadphonesVisible(s.showHeadphones);
+    controller.setAppearanceColors(
+      s.furColorTop,
+      s.furColorBottom,
+      s.headphoneColor,
+      s.musicParticleColor
+    );
+    controller.setCalibration(s.avatarOffsetY, s.avatarOffsetZ, s.avatarScale);
+  };
+
+  const applySettings = (next: AppSettings) => {
+    const layoutChanged = next.keyboardLayout !== settings.keyboardLayout;
+    const themeChanged = next.keyboardTheme !== settings.keyboardTheme;
+    const labelsChanged = next.showKeyLabels !== settings.showKeyLabels;
+    const privacyChanged = next.privacyMode !== settings.privacyMode;
+    const mirrorChanged = next.mirrorDesk !== settings.mirrorDesk;
+
+    settings = { ...DEFAULT_SETTINGS, ...next };
+
+    if (layoutChanged || mirrorChanged || themeChanged) {
+      deskRig.rebuildLayout(
+        settings.keyboardLayout,
+        settings.showKeyLabels,
+        settings.mirrorDesk,
+        settings.keyboardTheme
+      );
+    } else if (labelsChanged) {
+      deskRig.setShowLabels(settings.showKeyLabels);
+    }
+    if (privacyChanged) {
+      deskRig.setPrivacyMode(settings.privacyMode);
+    }
+
+    applyAllVisualSettings(settings);
+  };
+
+  deskRig.setPrivacyMode(settings.privacyMode);
+  applyAllVisualSettings(settings);
+
+  // Show minimal toolbar only when previewing outside Tauri
+  if (!isTauriEnv()) {
+    document.body.style.background =
+      "radial-gradient(circle at 50% 45%, #2c3452 0%, #1a1f32 72%)";
+    previewBarEl.classList.remove("hidden");
+    previewMusicBtn.addEventListener("click", () => {
+      previewMusicOn = !previewMusicOn;
+      previewMusicBtn.textContent = previewMusicOn ? "停止音乐" : "模拟音乐";
+      if (!previewMusicOn) {
+        controller.onAudioLevel({
+          level: 0,
+          bass: 0,
+          treble: 0,
+          left: 0,
+          right: 0,
+          active: false,
+        });
+      }
+    });
+    previewSettingsBtn.addEventListener("click", () => {
+      void openSettingsWindow();
+    });
+  }
+
+  const getHitTargets = () => [currentAvatar.root, deskRig.root];
+
+  let lastInteractive = true;
+  const updateDynamicClickThrough = (inWindow: boolean, winX: number, winY: number) => {
+    if (settings.clickThroughLocked) return;
+    let interactive = false;
+    if (inWindow) {
+      const zone = deskScene.hitTestNormalized(winX, winY, getHitTargets());
+      interactive = zone !== "none";
+    }
+    if (interactive !== lastInteractive) {
+      lastInteractive = interactive;
+      setHoverInteractive(interactive);
+    }
+  };
+
+  await subscribeRawInputs({
+    onKey: (ev) => {
+      controller.onKey(ev.code, ev.pressed);
+    },
+    onMouseButton: (ev) => {
+      controller.onMouseButton(ev.button, ev.pressed);
+    },
+    onMouseMove: (ev) => {
+      controller.onMouseMove(ev.dx, ev.dy, ev.nx, ev.ny, ev.wheel);
+      updateDynamicClickThrough(ev.inWindow, ev.winX, ev.winY);
+    },
+  });
+
+  await subscribeAudioLevel((ev) => {
+    controller.onAudioLevel(ev);
+  });
+
+  await subscribeSettingsChanged((next) => {
+    applySettings(next);
+  });
+
+  // Expose preview hook for automated move verification in browser mode only
+  if (!isTauriEnv()) {
+    (window as unknown as Record<string, unknown>).__kaController = controller;
+  }
+
+  // Pointer interactions: head = pet, body/desk = drag window, right-click = settings
+  let activePetting = false;
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.button === 2) {
+      e.preventDefault();
+      void openSettingsWindow();
+      return;
+    }
+    if (e.button !== 0) return;
+
+    const u = e.clientX / Math.max(1, window.innerWidth);
+    const v = e.clientY / Math.max(1, window.innerHeight);
+    const zone: HitZone = deskScene.hitTestNormalized(u, v, getHitTargets());
+
+    if (zone === "head") {
+      activePetting = true;
+      controller.setPetting(true);
+      canvas.style.cursor = "grabbing";
+    } else if (zone === "body" || zone === "desk") {
+      void startWindowDragAndPersist();
+    }
+  });
+
+  const endPetting = () => {
+    if (!activePetting) return;
+    activePetting = false;
+    controller.setPetting(false);
+    canvas.style.cursor = "default";
+  };
+
+  window.addEventListener("pointerup", endPetting);
+  window.addEventListener("pointercancel", endPetting);
+  window.addEventListener("blur", endPetting);
+  window.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+  });
+
+  window.addEventListener("resize", () => {
+    deskScene.resize();
+  });
+
+  let lastFrameMs = performance.now();
+  let lastRenderMs = lastFrameMs;
+
+  const tick = (nowMs: number) => {
+    requestAnimationFrame(tick);
+    if (document.hidden) {
+      lastFrameMs = nowMs;
+      return;
+    }
+
+    if (previewMusicOn) {
+      const t = nowMs * 0.001;
+      const beat = Math.pow(0.5 + 0.5 * Math.sin(t * 7.8), 2.0);
+      const treble = 0.4 + 0.55 * Math.abs(Math.sin(t * 13.4));
+      controller.onAudioLevel({
+        level: 0.52 + beat * 0.46,
+        bass: 0.34 + beat * 0.66,
+        treble,
+        left: 0.45 + 0.5 * Math.abs(Math.sin(t * 5.2)),
+        right: 0.45 + 0.5 * Math.abs(Math.cos(t * 5.2)),
+        active: true,
+      });
+    }
+
+    const active = controller.stateMachine.isActiveRecently(2.5);
+    const minInterval = active ? 0 : 1000 / 24;
+    if (nowMs - lastRenderMs < minInterval) {
+      return;
+    }
+
+    const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
+    lastFrameMs = nowMs;
+    lastRenderMs = nowMs;
+
+    deskRig.update(dt);
+    controller.update(dt);
+    deskScene.render();
+  };
+
+  requestAnimationFrame(tick);
+}
+
+void bootstrap();

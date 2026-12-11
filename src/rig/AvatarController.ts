@@ -1,0 +1,730 @@
+import * as THREE from "three";
+import type { RiggedAvatar } from "../avatar/SkeletonAdapter";
+import type { DeskRig, ScreenSide } from "../scene/DeskRig";
+import type { AudioLevelEvent, MouseButtonName } from "../types/input";
+import type { MusicEffectStyle } from "../types/settings";
+import { solveTwoBoneIK, type TorsoGuard } from "./TwoBoneIK";
+import { PetStateMachine, type ListeningMove } from "../state/PetStateMachine";
+import { MusicEarEffect } from "./MusicEarEffect";
+
+interface HandStrikeState {
+  currentPos: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  strikeTimer: number;
+  activeHold: boolean;
+  lastKeyAt: number;
+}
+
+export class AvatarController {
+  private avatar: RiggedAvatar;
+  private desk: DeskRig;
+  public readonly stateMachine = new PetStateMachine();
+  public readonly musicEarEffect = new MusicEarEffect();
+
+  private elapsed = 0;
+  private privacyMode = false;
+  private privacyToggleSide: ScreenSide = "screenLeft";
+  private pressedKeySide = new Map<string, ScreenSide>();
+
+  // Cursor gaze target in [-1, 1]
+  private cursorNX = 0;
+  private cursorNY = 0;
+  private smoothGazeX = 0;
+  private smoothGazeY = 0;
+
+  // Blinking scheduler
+  private blinkCooldown = 2.6;
+  private blinkPhase = -1;
+
+  // Rhythm bounce when typing & smooth blend for 5-move listening choreography
+  private typingEnergy = 0;
+  private listeningBlend = 0;
+  private smoothListenTargetL = new THREE.Vector3();
+  private smoothListenTargetR = new THREE.Vector3();
+  private listenTargetsInitialized = false;
+
+  // Hand strike tracking by screen side (-X = screenLeft, +X = screenRight)
+  private screenLeftHand: HandStrikeState;
+  private screenRightHand: HandStrikeState;
+
+  // Calibration offsets
+  private offsetY = 0;
+  private offsetZ = 0;
+  private userScale = 1.0;
+
+  // Reusable scratch objects
+  private readonly poleLeft = new THREE.Vector3();
+  private readonly poleRight = new THREE.Vector3();
+  private readonly tempQuat = new THREE.Quaternion();
+  private readonly tempEuler = new THREE.Euler(0, 0, 0, "YXZ");
+
+  // Sleep Zzz sprites
+  private readonly sleepGroup = new THREE.Group();
+  private readonly sleepSprites: THREE.Sprite[] = [];
+  private sleepTexture: THREE.CanvasTexture;
+
+  constructor(avatar: RiggedAvatar, desk: DeskRig, scene: THREE.Scene) {
+    this.avatar = avatar;
+    this.desk = desk;
+
+    const homeL = desk.getHomeHandWorldPosition("screenLeft");
+    const homeR = desk.getHomeHandWorldPosition("screenRight");
+
+    this.screenLeftHand = {
+      currentPos: homeL.clone(),
+      targetPos: homeL.clone(),
+      strikeTimer: 0,
+      activeHold: false,
+      lastKeyAt: -10,
+    };
+    this.screenRightHand = {
+      currentPos: homeR.clone(),
+      targetPos: homeR.clone(),
+      strikeTimer: 0,
+      activeHold: false,
+      lastKeyAt: -10,
+    };
+
+    this.musicEarEffect.attachToAvatar(avatar);
+
+    this.sleepTexture = this.createZzzTexture();
+    for (let i = 0; i < 3; i++) {
+      const mat = new THREE.SpriteMaterial({
+        map: this.sleepTexture,
+        transparent: true,
+        opacity: 0,
+        depthTest: false,
+      });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.setScalar(0.14 + i * 0.03);
+      this.sleepGroup.add(sp);
+      this.sleepSprites.push(sp);
+    }
+    scene.add(this.sleepGroup);
+  }
+
+  private createZzzTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement("canvas");
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext("2d")!;
+    ctx.clearRect(0, 0, 96, 96);
+    ctx.font = '800 58px "Segoe UI", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = "rgba(30, 36, 56, 0.85)";
+    ctx.strokeText("Z", 48, 52);
+    ctx.fillStyle = "#b8c7ff";
+    ctx.fillText("Z", 48, 52);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private getHandState(side: ScreenSide): HandStrikeState {
+    return side === "screenLeft" ? this.screenLeftHand : this.screenRightHand;
+  }
+
+  public setAvatar(next: RiggedAvatar): void {
+    this.avatar = next;
+    this.applyCalibration();
+    this.musicEarEffect.attachToAvatar(next);
+  }
+
+  public getAvatar(): RiggedAvatar {
+    return this.avatar;
+  }
+
+  public setCalibration(offsetY: number, offsetZ: number, userScale: number): void {
+    this.offsetY = offsetY;
+    this.offsetZ = offsetZ;
+    this.userScale = userScale;
+    this.applyCalibration();
+  }
+
+  public setPrivacyMode(privacy: boolean): void {
+    this.privacyMode = privacy;
+  }
+
+  public setSleepTimeout(secs: number): void {
+    this.stateMachine.sleepTimeoutSecs = secs;
+  }
+
+  public setAudioOptions(
+    enabled: boolean,
+    style: MusicEffectStyle,
+    sensitivity: number,
+    bloomIntensity: number,
+    rainbowMode: boolean
+  ): void {
+    this.musicEarEffect.setOptions(enabled, style, sensitivity, bloomIntensity, rainbowMode);
+  }
+
+  public setHeadphonesVisible(visible: boolean): void {
+    this.avatar.setHeadphonesVisible?.(visible);
+  }
+
+  public setAppearanceColors(
+    furTopHex: string,
+    furBottomHex: string,
+    headphoneHex: string,
+    musicParticleHex: string
+  ): void {
+    this.avatar.setFurGradient?.(furTopHex, furBottomHex);
+    this.avatar.setHeadphoneColor?.(headphoneHex);
+    this.musicEarEffect.setColor(musicParticleHex);
+  }
+
+  public onAudioLevel(ev: AudioLevelEvent): void {
+    this.musicEarEffect.onAudioLevel(ev);
+  }
+
+  private applyCalibration(): void {
+    const mirrorSign = this.desk.getMouseScreenSide() === "screenRight" ? -1 : 1;
+    this.avatar.root.position.set(
+      this.avatar.basePosition.x * mirrorSign,
+      this.avatar.basePosition.y + this.offsetY,
+      this.avatar.basePosition.z + this.offsetZ
+    );
+    this.avatar.root.scale.setScalar(this.avatar.baseScale * this.userScale);
+    this.avatar.root.updateWorldMatrix(true, true);
+  }
+
+  /**
+   * Compress keycap world positions into a compact, cozy, clip-free motion zone around each hand's
+   * natural home anchor. Exact keycaps still depress & glow on the 3D keyboard, while the character's
+   * hands stay comfortably on their own side without over-stretching or crossing into the torso.
+   */
+  private compressTypingTarget(
+    rawPos: THREE.Vector3,
+    side: ScreenSide,
+    singleHandMode: boolean
+  ): THREE.Vector3 {
+    const home = this.desk.getHomeHandWorldPosition(side);
+    const maxDx = singleHandMode ? 0.16 : 0.13;
+    const maxDz = singleHandMode ? 0.09 : 0.075;
+    const blendX = singleHandMode ? 0.34 : 0.36;
+    const blendZ = singleHandMode ? 0.4 : 0.42;
+
+    const dx = THREE.MathUtils.clamp((rawPos.x - home.x) * blendX, -maxDx, maxDx);
+    const dz = THREE.MathUtils.clamp((rawPos.z - home.z) * blendZ, -maxDz, maxDz);
+
+    // Enforce side-of-body separation so left/right paws never cross across the belly
+    const torsoX = this.avatar.root.position.x;
+    let safeX = home.x + dx;
+    if (side === "screenLeft") {
+      safeX = Math.min(safeX, torsoX - 0.16);
+    } else {
+      safeX = Math.max(safeX, torsoX + 0.16);
+    }
+
+    return new THREE.Vector3(safeX, rawPos.y, home.z + dz);
+  }
+
+  public onKey(code: string, pressed: boolean): void {
+    this.stateMachine.onKey(code, pressed);
+    this.desk.setKeyPressed(code, pressed, this.privacyMode);
+
+    if (!pressed) {
+      const assigned = this.pressedKeySide.get(code) ?? this.desk.getKeyScreenSide(code);
+      this.pressedKeySide.delete(code);
+      this.getHandState(assigned).activeHold = false;
+      return;
+    }
+
+    this.typingEnergy = Math.min(1.0, this.typingEnergy + 0.38);
+
+    const mouseSide = this.desk.getMouseScreenSide();
+    const keyboardOnlySide: ScreenSide = mouseSide === "screenLeft" ? "screenRight" : "screenLeft";
+    const mouseLocked = this.stateMachine.isMouseHandLocked();
+
+    let side: ScreenSide;
+    let targetPos: THREE.Vector3;
+
+    if (mouseLocked) {
+      // STRICT RULE: While mouse is moving/active, mouse hand stays on mouse and ONLY the other hand operates the keyboard!
+      side = keyboardOnlySide;
+      if (this.privacyMode) {
+        targetPos = this.desk.getHomeHandWorldPosition(side);
+        targetPos.x += (Math.random() - 0.5) * 0.08;
+        targetPos.z += (Math.random() - 0.5) * 0.04;
+      } else {
+        const raw = this.desk.getKeyWorldPosition(code) ?? this.desk.getHomeHandWorldPosition(side);
+        targetPos = this.compressTypingTarget(raw, side, true);
+      }
+    } else if (this.privacyMode) {
+      side = this.privacyToggleSide;
+      this.privacyToggleSide = side === "screenLeft" ? "screenRight" : "screenLeft";
+      targetPos = this.desk.getHomeHandWorldPosition(side);
+      targetPos.x += (Math.random() - 0.5) * 0.07;
+      targetPos.z += (Math.random() - 0.5) * 0.04;
+    } else {
+      side = this.desk.getKeyScreenSide(code);
+      const raw = this.desk.getKeyWorldPosition(code) ?? this.desk.getHomeHandWorldPosition(side);
+      targetPos = this.compressTypingTarget(raw, side, false);
+    }
+
+    this.pressedKeySide.set(code, side);
+    const handState = this.getHandState(side);
+    targetPos.y += this.avatar.pawClearanceY;
+    handState.targetPos.copy(targetPos);
+    handState.strikeTimer = 0.14;
+    handState.activeHold = true;
+    handState.lastKeyAt = this.elapsed;
+  }
+
+  public onMouseMove(dx: number, dy: number, nx: number, ny: number, wheel: number): void {
+    this.cursorNX = nx;
+    this.cursorNY = ny;
+    this.desk.applyMouseMotion(dx, dy, nx, ny, wheel);
+    this.stateMachine.onMouseMove();
+  }
+
+  public onMouseButton(button: MouseButtonName, pressed: boolean): void {
+    this.desk.setMouseButton(button, pressed);
+    this.stateMachine.onMouseButton(button, pressed);
+    if (pressed) {
+      const mouseSide = this.desk.getMouseScreenSide();
+      this.getHandState(mouseSide).strikeTimer = 0.09;
+    }
+  }
+
+  public setPetting(active: boolean): void {
+    this.stateMachine.setPetting(active);
+  }
+
+  public update(dt: number): void {
+    this.elapsed += dt;
+
+    // Update dual-ear music vibration effect & audio energy
+    this.musicEarEffect.update(dt);
+    const music = this.musicEarEffect.getCurrentEnergy();
+    this.stateMachine.setAudioActive(music.active);
+    this.avatar.expressions.setMusicLevel?.(music.level, music.bass);
+
+    const state = this.stateMachine.update(dt);
+    this.typingEnergy = Math.max(0, this.typingEnergy - dt * 1.8);
+
+    // Smooth blend into/out of "hands cupping headphones" listening pose
+    const targetListening = state === "LISTENING" ? 1.0 : 0.0;
+    const listenRate = targetListening > this.listeningBlend ? 4.8 : 13.0;
+    this.listeningBlend = THREE.MathUtils.lerp(
+      this.listeningBlend,
+      targetListening,
+      1 - Math.exp(-listenRate * dt)
+    );
+
+    // 1. Breathing + typing rhythm + expressive music groove when listening
+    const breath = Math.sin(this.elapsed * 2.3) * 0.025;
+    const typingBob = Math.sin(this.elapsed * 18.0) * 0.018 * this.typingEnergy;
+    const grooveAmp = 1.0 + this.listeningBlend * 1.25;
+    const musicGroove =
+      music.active && state !== "SLEEPING"
+        ? Math.sin(this.elapsed * 6.4) * (0.03 + music.bass * 0.055) * grooveAmp
+        : 0;
+    const sleepDroop = state === "SLEEPING" ? 0.22 : 0;
+
+    if (this.avatar.spine) {
+      this.tempEuler.set(
+        breath + sleepDroop * 0.65,
+        0,
+        Math.sin(this.elapsed * 1.1) * 0.015 + musicGroove * 0.72
+      );
+      this.tempQuat.setFromEuler(this.tempEuler);
+      this.avatar.spine.quaternion.copy(this.avatar.restSpineQuat).multiply(this.tempQuat);
+    }
+
+    // 2. Layered cursor tracking (chest subtle -> neck -> head -> eyes)
+    let targetGazeX = this.cursorNX;
+    let targetGazeY = this.cursorNY;
+
+    if (state === "LISTENING") {
+      // Gently sway head left-right enjoying the music
+      targetGazeX = Math.sin(this.elapsed * 3.2) * 0.36;
+      targetGazeY = -0.14 + Math.sin(this.elapsed * 6.4) * 0.12;
+    } else if (state === "IDLE") {
+      targetGazeX = Math.sin(this.elapsed * 0.55) * 0.35;
+      targetGazeY = Math.sin(this.elapsed * 0.38) * 0.15;
+    } else if (state === "SLEEPING") {
+      targetGazeX = 0;
+      targetGazeY = 0.65;
+    }
+
+    const gazeLerp = 1 - Math.exp(-8.5 * dt);
+    this.smoothGazeX = THREE.MathUtils.lerp(this.smoothGazeX, targetGazeX, gazeLerp);
+    this.smoothGazeY = THREE.MathUtils.lerp(this.smoothGazeY, targetGazeY, gazeLerp);
+
+    if (this.avatar.chest) {
+      this.tempEuler.set(
+        typingBob + sleepDroop * 0.4 + Math.abs(musicGroove) * 0.4,
+        this.smoothGazeX * 0.12,
+        state === "PETTING" ? Math.sin(this.elapsed * 4.5) * 0.04 : musicGroove * 0.55
+      );
+      this.tempQuat.setFromEuler(this.tempEuler);
+      this.avatar.chest.quaternion.copy(this.avatar.restChestQuat).multiply(this.tempQuat);
+    }
+
+    if (this.avatar.neck) {
+      this.tempEuler.set(
+        this.smoothGazeY * 0.12 + sleepDroop * 0.45,
+        this.smoothGazeX * 0.16,
+        musicGroove * 0.42
+      );
+      this.tempQuat.setFromEuler(this.tempEuler);
+      this.avatar.neck.quaternion.copy(this.avatar.restNeckQuat).multiply(this.tempQuat);
+    }
+
+    if (this.avatar.head) {
+      const petNod = state === "PETTING" ? Math.sin(this.elapsed * 6.0) * 0.08 : 0;
+      const petTilt = state === "PETTING" ? Math.sin(this.elapsed * 3.0) * 0.12 : 0;
+      const happyNod =
+        this.stateMachine.happyBoost > 0.3 && state !== "PETTING"
+          ? Math.sin(this.elapsed * 14) * 0.06 * this.stateMachine.happyBoost
+          : 0;
+      const musicNod =
+        music.active && state !== "SLEEPING" && state !== "PETTING"
+          ? Math.abs(Math.sin(this.elapsed * 6.4)) * (0.045 + music.bass * 0.075) * grooveAmp
+          : 0;
+      this.tempEuler.set(
+        this.smoothGazeY * 0.22 + sleepDroop * 0.55 + petNod + happyNod + musicNod,
+        this.smoothGazeX * 0.32,
+        petTilt + musicGroove * 0.85
+      );
+      this.tempQuat.setFromEuler(this.tempEuler);
+      this.avatar.head.quaternion.copy(this.avatar.restHeadQuat).multiply(this.tempQuat);
+    }
+
+    // 3. Expressions & blinking (blissful happy eyes/smile while cupping headphones listening to music!)
+    this.updateBlink(dt, state === "SLEEPING");
+    this.avatar.expressions.setEyeLook(this.smoothGazeX, this.smoothGazeY);
+    const listeningHappy = this.listeningBlend * 0.78;
+    this.avatar.expressions.setHappy(
+      state === "PETTING" ? 1.0 : Math.max(this.stateMachine.happyBoost, listeningHappy)
+    );
+    this.avatar.expressions.setFrown(this.stateMachine.frownBoost);
+    this.avatar.expressions.setSleep(state === "SLEEPING" ? 1.0 : 0.0);
+
+    // 4. Compute desired Screen-Left & Screen-Right hand world targets
+    const pawClear = this.avatar.pawClearanceY;
+    const homeL = this.desk.getHomeHandWorldPosition("screenLeft");
+    const homeR = this.desk.getHomeHandWorldPosition("screenRight");
+    homeL.y += pawClear;
+    homeR.y += pawClear;
+
+    const mouseGrip = this.desk.getMouseGripWorldPosition();
+    mouseGrip.y += pawClear * 0.65;
+
+    const mouseSide = this.desk.getMouseScreenSide();
+    const mouseLocked = this.stateMachine.isMouseHandLocked();
+
+    const updateHandTarget = (side: ScreenSide, homePos: THREE.Vector3) => {
+      const hand = this.getHandState(side);
+      if (side === mouseSide && mouseLocked) {
+        hand.targetPos.copy(mouseGrip);
+        return;
+      }
+      if (this.elapsed - hand.lastKeyAt > 1.35) {
+        if (side === mouseSide) {
+          hand.targetPos.copy(mouseGrip);
+        } else {
+          hand.targetPos.copy(homePos);
+        }
+        if (state === "SLEEPING") {
+          hand.targetPos.y -= 0.025;
+        }
+      }
+    };
+
+    updateHandTarget("screenLeft", homeL);
+    updateHandTarget("screenRight", homeR);
+
+    // Interpolate desk hand positions
+    const handLerp = 1 - Math.exp(-26 * dt);
+    this.stepHand(this.screenLeftHand, dt, handLerp, mouseSide === "screenLeft" && mouseLocked);
+    this.stepHand(this.screenRightHand, dt, handLerp, mouseSide === "screenRight" && mouseLocked);
+
+    // 5. Solve Two-Bone IK (with hands-on-headphones listening pose blend + anti-clipping guard)
+    this.avatar.root.updateWorldMatrix(true, true);
+
+    const torsoCenter = new THREE.Vector3(this.avatar.root.position.x, 0.3, this.avatar.root.position.z);
+    if (this.avatar.chest) {
+      this.avatar.chest.getWorldPosition(torsoCenter);
+    }
+    const scaleMul = this.avatar.baseScale * this.userScale;
+    const torsoGuard: TorsoGuard = {
+      centerX: torsoCenter.x,
+      centerZ: torsoCenter.z,
+      radiusX: this.avatar.torsoRadiusX * scaleMul,
+      radiusZ: this.avatar.torsoRadiusZ * scaleMul,
+      minElbowY: 0.14,
+    };
+
+    // Compute live choreography targets for all 5 auto-switching music listening moves!
+    const rawListenL = new THREE.Vector3();
+    const rawListenR = new THREE.Vector3();
+    let poleOffsetYL = -0.16;
+    let poleOffsetYR = -0.16;
+    let poleOffsetZL = 0.24;
+    let poleOffsetZR = 0.24;
+
+    if (this.listeningBlend > 0.005) {
+      const earParent = this.avatar.head ?? this.avatar.root;
+      const earOff = this.avatar.earOffsetLocal;
+      const earWorldL = new THREE.Vector3(-earOff.x, earOff.y, earOff.z).applyMatrix4(
+        earParent.matrixWorld
+      );
+      const earWorldR = new THREE.Vector3(earOff.x, earOff.y, earOff.z).applyMatrix4(
+        earParent.matrixWorld
+      );
+      const beat = Math.sin(this.elapsed * 6.4);
+      const beatCos = Math.cos(this.elapsed * 6.4);
+      const bassAmp = 0.55 + music.bass * 0.9;
+      const move: ListeningMove = this.stateMachine.listeningMove;
+
+      if (move === "cheer_wave") {
+        // Move 1: Both paws raised high waving cheerfully like at a concert!
+        const wave = Math.sin(this.elapsed * 5.2) * 0.12 * bassAmp;
+        const bounce = Math.abs(beat) * 0.055 * bassAmp;
+        rawListenL.set(earWorldL.x - 0.09 + wave, earWorldL.y + 0.14 + bounce, earWorldL.z + 0.08);
+        rawListenR.set(earWorldR.x + 0.09 + wave, earWorldR.y + 0.14 + bounce, earWorldR.z + 0.08);
+        poleOffsetYL = -0.22;
+        poleOffsetYR = -0.22;
+      } else if (move === "dj_scratch") {
+        // Move 2: One paw raised near ear like a DJ while the other scratches over the desk/mouse!
+        rawListenR.set(
+          earWorldR.x + 0.03,
+          earWorldR.y - 0.01 + beat * 0.018 * bassAmp,
+          earWorldR.z + 0.06
+        );
+        rawListenL.set(
+          mouseGrip.x + 0.06 + beat * 0.08 * bassAmp,
+          mouseGrip.y + 0.045 + Math.abs(beatCos) * 0.04,
+          mouseGrip.z + beatCos * 0.06 * bassAmp
+        );
+        poleOffsetYL = -0.05;
+        poleOffsetZL = 0.34;
+      } else if (move === "desk_drum") {
+        // Move 3: Playful alternating drum bops above the keyboard synced to the beat!
+        const liftL = Math.max(0, beat) * 0.13 * bassAmp;
+        const liftR = Math.max(0, -beat) * 0.13 * bassAmp;
+        rawListenL.set(
+          torsoGuard.centerX - 0.36 + beatCos * 0.04,
+          0.14 + pawClear + liftL,
+          0.14 + beat * 0.03
+        );
+        rawListenR.set(
+          torsoGuard.centerX + 0.36 - beatCos * 0.04,
+          0.14 + pawClear + liftR,
+          0.14 - beat * 0.03
+        );
+        poleOffsetYL = -0.04;
+        poleOffsetYR = -0.04;
+        poleOffsetZL = 0.36;
+        poleOffsetZR = 0.36;
+      } else if (move === "sway_clap") {
+        // Move 4: Bouncy rhythmic clap/sway in front of the desk, safely clear of belly!
+        const clapIn = (0.5 + 0.5 * Math.sin(this.elapsed * 7.2)) * 0.14 * bassAmp;
+        const swayY = Math.sin(this.elapsed * 3.6) * 0.05;
+        const frontSafeZ = torsoGuard.centerZ + torsoGuard.radiusZ * 1.45;
+        rawListenL.set(torsoGuard.centerX - 0.34 + clapIn, 0.34 + swayY, frontSafeZ + 0.05);
+        rawListenR.set(torsoGuard.centerX + 0.34 - clapIn, 0.34 - swayY, frontSafeZ + 0.05);
+        poleOffsetYL = -0.14;
+        poleOffsetYR = -0.14;
+        poleOffsetZL = 0.32;
+        poleOffsetZR = 0.32;
+      } else if (move === "conductor_sway") {
+        // Move 5 (NEW): Graceful music conductor — right paw sweeps a smooth figure-8, left rises & falls!
+        const ph = this.elapsed * 3.4;
+        const figX = Math.sin(ph) * 0.14 * bassAmp;
+        const figY = Math.sin(ph * 2.0) * 0.09 * bassAmp;
+        const frontSafeZ = torsoGuard.centerZ + torsoGuard.radiusZ * 1.42;
+        rawListenR.set(
+          torsoGuard.centerX + 0.36 + figX,
+          0.52 + figY,
+          frontSafeZ + 0.08 + Math.cos(ph) * 0.04
+        );
+        rawListenL.set(
+          torsoGuard.centerX - 0.38 - Math.sin(ph * 0.5) * 0.06,
+          0.36 + Math.cos(ph) * 0.08 * bassAmp,
+          frontSafeZ + 0.06
+        );
+        poleOffsetYL = -0.14;
+        poleOffsetYR = -0.16;
+        poleOffsetZL = 0.3;
+        poleOffsetZR = 0.28;
+      } else {
+        // Move 6 (NEW): "side_groovin" — alternating joyful pump-up bounce left & right on every beat!
+        const pump = Math.sin(this.elapsed * 5.8);
+        const upL = Math.max(0, pump) * 0.24 * bassAmp;
+        const upR = Math.max(0, -pump) * 0.24 * bassAmp;
+        const frontSafeZ = torsoGuard.centerZ + torsoGuard.radiusZ * 1.38;
+        rawListenL.set(
+          torsoGuard.centerX - 0.42 - upL * 0.18,
+          0.26 + upL,
+          frontSafeZ + 0.05
+        );
+        rawListenR.set(
+          torsoGuard.centerX + 0.42 + upR * 0.18,
+          0.26 + upR,
+          frontSafeZ + 0.05
+        );
+        poleOffsetYL = -0.18;
+        poleOffsetYR = -0.18;
+        poleOffsetZL = 0.28;
+        poleOffsetZR = 0.28;
+      }
+
+      if (!this.listenTargetsInitialized) {
+        this.smoothListenTargetL.copy(rawListenL);
+        this.smoothListenTargetR.copy(rawListenR);
+        this.listenTargetsInitialized = true;
+      } else {
+        // Smooth transition between the 5 choreography moves!
+        const moveLerp = 1 - Math.exp(-8.5 * dt);
+        this.smoothListenTargetL.lerp(rawListenL, moveLerp);
+        this.smoothListenTargetR.lerp(rawListenR, moveLerp);
+      }
+    } else {
+      this.listenTargetsInitialized = false;
+    }
+
+    const clampHandSafe = (pos: THREE.Vector3, sideSign: -1 | 1) => {
+      const safe = pos.clone();
+      safe.y = Math.max(safe.y, 0.08 + pawClear * 0.7);
+      const inward = sideSign * (safe.x - torsoGuard.centerX) < torsoGuard.radiusX * 0.95;
+      const frontZ = torsoGuard.centerZ + torsoGuard.radiusZ * 1.25;
+      if (inward && safe.z < frontZ) {
+        safe.z = frontZ;
+      }
+      return safe;
+    };
+
+    if (this.avatar.screenLeftArm) {
+      const shoulderL = new THREE.Vector3();
+      this.avatar.screenLeftArm.upperArm.getWorldPosition(shoulderL);
+      const deskTargetL = clampHandSafe(this.screenLeftHand.currentPos, -1);
+      const finalTargetL =
+        this.listeningBlend > 0.005
+          ? deskTargetL.lerp(this.smoothListenTargetL, this.listeningBlend)
+          : deskTargetL;
+      const poleY = THREE.MathUtils.lerp(
+        shoulderL.y - 0.04,
+        shoulderL.y + poleOffsetYL,
+        this.listeningBlend
+      );
+      const poleZ = THREE.MathUtils.lerp(
+        shoulderL.z + 0.36,
+        shoulderL.z + poleOffsetZL,
+        this.listeningBlend
+      );
+      this.poleLeft.set(shoulderL.x - 0.95, poleY, poleZ);
+      solveTwoBoneIK(this.avatar.screenLeftArm, finalTargetL, this.poleLeft, torsoGuard);
+    }
+
+    if (this.avatar.screenRightArm) {
+      const shoulderR = new THREE.Vector3();
+      this.avatar.screenRightArm.upperArm.getWorldPosition(shoulderR);
+      const deskTargetR = clampHandSafe(this.screenRightHand.currentPos, 1);
+      const finalTargetR =
+        this.listeningBlend > 0.005
+          ? deskTargetR.lerp(this.smoothListenTargetR, this.listeningBlend)
+          : deskTargetR;
+      const poleY = THREE.MathUtils.lerp(
+        shoulderR.y - 0.04,
+        shoulderR.y + poleOffsetYR,
+        this.listeningBlend
+      );
+      const poleZ = THREE.MathUtils.lerp(
+        shoulderR.z + 0.36,
+        shoulderR.z + poleOffsetZR,
+        this.listeningBlend
+      );
+      this.poleRight.set(shoulderR.x + 0.95, poleY, poleZ);
+      solveTwoBoneIK(this.avatar.screenRightArm, finalTargetR, this.poleRight, torsoGuard);
+    }
+
+    // 6. Floating Zzz particles when sleeping
+    this.updateSleepParticles(state === "SLEEPING");
+  }
+
+  private stepHand(
+    hand: HandStrikeState,
+    dt: number,
+    lerpFactor: number,
+    isMouseGrip: boolean
+  ): void {
+    hand.strikeTimer = Math.max(0, hand.strikeTimer - dt);
+    const arcLift = isMouseGrip
+      ? hand.strikeTimer > 0
+        ? -Math.sin((hand.strikeTimer / 0.09) * Math.PI) * 0.012
+        : 0
+      : hand.strikeTimer > 0
+        ? Math.sin((hand.strikeTimer / 0.14) * Math.PI) * 0.055
+        : 0;
+    const pressDip = !isMouseGrip && hand.activeHold && hand.strikeTimer <= 0.04 ? -0.015 : 0;
+
+    hand.currentPos.x = THREE.MathUtils.lerp(hand.currentPos.x, hand.targetPos.x, lerpFactor);
+    hand.currentPos.z = THREE.MathUtils.lerp(hand.currentPos.z, hand.targetPos.z, lerpFactor);
+    const desiredY = hand.targetPos.y + arcLift + pressDip;
+    hand.currentPos.y = THREE.MathUtils.lerp(hand.currentPos.y, desiredY, lerpFactor);
+  }
+
+  private updateBlink(dt: number, sleeping: boolean): void {
+    if (sleeping) {
+      this.avatar.expressions.setBlink(1);
+      return;
+    }
+
+    if (this.blinkPhase >= 0) {
+      this.blinkPhase += dt * 7.5;
+      if (this.blinkPhase >= 1) {
+        this.blinkPhase = -1;
+        this.avatar.expressions.setBlink(0);
+      } else {
+        this.avatar.expressions.setBlink(Math.sin(this.blinkPhase * Math.PI));
+      }
+      return;
+    }
+
+    this.blinkCooldown -= dt;
+    if (this.blinkCooldown <= 0) {
+      this.blinkPhase = 0;
+      this.blinkCooldown = 2.4 + Math.random() * 3.2;
+    }
+  }
+
+  private updateSleepParticles(sleeping: boolean): void {
+    const headPos = new THREE.Vector3(0.24, 0.92, -0.25);
+    if (this.avatar.head) {
+      this.avatar.head.getWorldPosition(headPos);
+      headPos.x += 0.22;
+      headPos.y += 0.25;
+    }
+    this.sleepGroup.position.copy(headPos);
+
+    for (let i = 0; i < this.sleepSprites.length; i++) {
+      const sp = this.sleepSprites[i];
+      const mat = sp.material as THREE.SpriteMaterial;
+      if (!sleeping) {
+        mat.opacity = 0;
+        continue;
+      }
+      const cycle = (this.elapsed * 0.45 + i * 0.33) % 1;
+      sp.position.set(
+        Math.sin(cycle * Math.PI * 2) * 0.06 + cycle * 0.14,
+        cycle * 0.36,
+        0.05
+      );
+      mat.opacity = Math.sin(cycle * Math.PI) * 0.9;
+    }
+  }
+
+  public dispose(): void {
+    this.musicEarEffect.dispose();
+    this.sleepTexture.dispose();
+    for (const sp of this.sleepSprites) {
+      (sp.material as THREE.SpriteMaterial).dispose();
+    }
+  }
+}
