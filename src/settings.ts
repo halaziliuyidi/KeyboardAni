@@ -1,4 +1,5 @@
 import "./settings.css";
+import { installWebviewLockdown } from "./utils/lockdown";
 import {
   DEFAULT_SETTINGS,
   type AppLanguage,
@@ -224,6 +225,7 @@ async function patch(partial: Partial<AppSettings>): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  installWebviewLockdown({ blockContextMenu: true });
   systemLang = await getSystemLanguage();
   syncUI(await fetchSettings());
   const ver = await getAppVersion();

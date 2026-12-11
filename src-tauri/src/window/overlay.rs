@@ -1,6 +1,45 @@
 use crate::config::{resolve_language, AppSettings, BASE_WINDOW_HEIGHT, BASE_WINDOW_WIDTH};
 use std::sync::Mutex;
-use tauri::{AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
+
+/// Disable WebView2 browser chrome features (default context menu, F3/F5/Ctrl+F/Ctrl+R/Ctrl+P,
+/// zoom controls, status bar, and DevTools in release builds) so the app behaves like a native GUI.
+#[cfg(windows)]
+pub fn harden_webview(win: &WebviewWindow) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows_core::Interface;
+
+    let _ = win.with_webview(|webview| unsafe {
+        if let Ok(core) = webview.controller().CoreWebView2() {
+            if let Ok(settings) = core.Settings() {
+                let _ = settings.SetAreDefaultContextMenusEnabled(false);
+                let _ = settings.SetIsStatusBarEnabled(false);
+                let _ = settings.SetIsZoomControlEnabled(false);
+                #[cfg(not(debug_assertions))]
+                {
+                    let _ = settings.SetAreDevToolsEnabled(false);
+                }
+                if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
+                    let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
+                }
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+pub fn harden_webview(_win: &WebviewWindow) {}
+
+pub fn harden_all_webviews(app: &AppHandle) {
+    for label in ["main", "settings"] {
+        if let Some(win) = app.get_webview_window(label) {
+            harden_webview(&win);
+        }
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct OverlayState {
@@ -158,6 +197,7 @@ pub fn open_or_focus_settings_window(app: &AppHandle) -> Result<(), String> {
         .build()
         .map_err(|e| format!("failed to build settings window: {e}"))?;
 
+    harden_webview(&win);
     let _ = win.show();
     let _ = win.set_focus();
     Ok(())

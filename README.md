@@ -106,3 +106,12 @@ pnpm package:portable
 ## Privacy
 
 All keyboard, mouse, and system audio signals are processed **strictly in local memory** to drive real-time 3D animations. **No keystrokes are logged, no audio is recorded, and zero telemetry or network data is ever sent.**
+
+---
+
+## License
+
+This project is licensed under the **[PolyForm Noncommercial License 1.0.0](./LICENSE)** (`PolyForm-Noncommercial-1.0.0`).
+
+- **Permitted**: Personal, educational, research, and other non-commercial use, modification, and redistribution with attribution.
+- **Not Permitted**: Any commercial use (including selling, commercial bundling, paid distribution, or use in commercial products/services) without separate written permission from the author.

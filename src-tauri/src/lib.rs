@@ -14,9 +14,9 @@ use tauri::{AppHandle, Emitter, State};
 use tray::{setup_tray, update_tray_language, SharedSettings};
 use window::autostart::sync_auto_start;
 use window::overlay::{
-    apply_window_settings, open_or_focus_settings_window, position_window_default_or_saved,
-    preview_window_scale as apply_preview_window_scale, set_hover_interactive,
-    start_topmost_watchdog, OverlayState, SharedOverlayState,
+    apply_window_settings, harden_all_webviews, open_or_focus_settings_window,
+    position_window_default_or_saved, preview_window_scale as apply_preview_window_scale,
+    set_hover_interactive, start_topmost_watchdog, OverlayState, SharedOverlayState,
 };
 
 #[tauri::command]
@@ -178,6 +178,7 @@ pub fn run() {
             }
             let initial_lang = resolve_language(&initial_settings.language);
             setup_tray(&handle, initial_lang)?;
+            harden_all_webviews(&handle);
             apply_window_settings(&handle, &initial_settings);
             position_window_default_or_saved(&handle, &initial_settings);
             start_raw_input_listener(handle.clone());

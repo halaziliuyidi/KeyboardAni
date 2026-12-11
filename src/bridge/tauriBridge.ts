@@ -91,10 +91,10 @@ export async function getAppVersion(): Promise<string> {
     try {
       return await invoke<string>("get_app_version");
     } catch {
-      return "1.0.2";
+      return "1.0.3";
     }
   }
-  return "1.0.2";
+  return "1.0.3";
 }
 
 export async function getSystemLanguage(): Promise<ResolvedLanguage> {

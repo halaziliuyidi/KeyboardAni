@@ -29,6 +29,10 @@ try {
 
   Write-Host "[2/3] Assembling portable folder at $destDir ..." -ForegroundColor Cyan
   Copy-Item -Path $exeSrc -Destination (Join-Path $destDir "KeyMouseDesktopSprite.exe") -Force
+  $licenseSrc = Join-Path $repoRoot "LICENSE"
+  if (Test-Path $licenseSrc) {
+    Copy-Item -Path $licenseSrc -Destination (Join-Path $destDir "LICENSE") -Force
+  }
 
   $readmeContent = @"
 KeyMouse Desktop Sprite - Portable Edition (Windows x64)
@@ -50,6 +54,9 @@ Double-click "KeyMouseDesktopSprite.exe" to launch (no installer, no console win
 [Config Path]
 %APPDATA%\KeyboardAni\settings.json
 
+[License]
+PolyForm Noncommercial License 1.0.0 (Non-commercial use only)
+
 --------------------------------------------------------
 
 KeyMouse Desktop Sprite（键鼠桌面精灵）绿色便携版 (Windows x64)
@@ -67,6 +74,9 @@ KeyMouse Desktop Sprite（键鼠桌面精灵）绿色便携版 (Windows x64)
 
 【配置文件位置】
 %APPDATA%\KeyboardAni\settings.json
+
+【开源协议】
+PolyForm Noncommercial License 1.0.0（仅供非商业用途使用，禁止商业化）
 "@
   $utf8Bom = New-Object System.Text.UTF8Encoding($true)
   [System.IO.File]::WriteAllText((Join-Path $destDir "README.txt"), $readmeContent, $utf8Bom)

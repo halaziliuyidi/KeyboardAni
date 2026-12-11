@@ -1,4 +1,5 @@
 import "./style.css";
+import { installWebviewLockdown } from "./utils/lockdown";
 import { DeskScene, type HitZone } from "./scene/DeskScene";
 import { DeskRig } from "./scene/DeskRig";
 import { loadBuiltinCharacter } from "./avatar/CharacterLoader";
@@ -29,6 +30,8 @@ const previewMusicBtn = document.getElementById("preview-music-btn") as HTMLButt
 const previewSettingsBtn = document.getElementById("preview-settings-btn") as HTMLButtonElement;
 
 async function bootstrap(): Promise<void> {
+  // Block browser hotkeys (F3/F5/Ctrl+F/Ctrl+R/DevTools/Zoom); main window handles contextmenu to open Settings
+  installWebviewLockdown({ blockContextMenu: false });
   const deskScene = new DeskScene(canvas);
   const systemLang: ResolvedLanguage = await getSystemLanguage();
   let settings: AppSettings = await fetchSettings();
