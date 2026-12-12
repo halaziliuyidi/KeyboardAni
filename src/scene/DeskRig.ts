@@ -308,7 +308,7 @@ export class DeskRig {
       metalness: 0.03,
     });
     const deskMesh = new THREE.Mesh(deskGeo, this.deskMaterial);
-    deskMesh.position.set(0.0, -0.012, 0.16);
+    deskMesh.position.set(0.0, -0.012, 0.19);
     deskMesh.receiveShadow = true;
     deskMesh.userData.hitZone = "desk";
     this.deskSurfaceGroup.add(deskMesh);
@@ -330,7 +330,7 @@ export class DeskRig {
       metalness: 0.02,
     });
     const matMesh = new THREE.Mesh(matGeo, this.deskMatMaterial);
-    matMesh.position.set(0.0, 0.008, 0.16);
+    matMesh.position.set(0.0, 0.008, 0.19);
     matMesh.receiveShadow = true;
     matMesh.userData.hitZone = "desk";
     this.deskSurfaceGroup.add(matMesh);
@@ -474,19 +474,19 @@ export class DeskRig {
     this.keycapDisposables = [];
     this.keycaps.clear();
 
-    const targetKbWidth = layoutId === "104" ? 1.4 : layoutId === "98" ? 1.22 : 1.06;
+    const targetKbWidth = layoutId === "104" ? 1.18 : layoutId === "98" ? 1.08 : 0.96;
     const unit = targetKbWidth / this.layout.cols;
     const gap = unit * 0.09;
     const keyH = 0.03;
     const kbWidth = this.layout.cols * unit + 0.065;
     const kbDepth = this.layout.rows * unit + 0.065;
 
-    // Place keyboard & mouse cleanly on the desk mat:
+    // Ergonomic desk placement with clean belly-to-spacebar gap (z = 0.21) and balanced alpha/mouse reach:
     // Default (mirrorDesk=false): true 180° character view -> mouse on character's right (screen-left -X), keyboard shifted +X.
     // Mirrored (mirrorDesk=true): mouse on screen-right (+X), keyboard shifted -X.
     const sideSign = mirrorDesk ? -1 : 1;
-    const kbOffsetX = layoutId === "104" ? 0.2 : layoutId === "98" ? 0.22 : 0.2;
-    this.keyboardGroup.position.set(sideSign * kbOffsetX, 0.012, 0.16);
+    const kbOffsetX = layoutId === "104" ? 0.08 : layoutId === "98" ? 0.1 : 0.08;
+    this.keyboardGroup.position.set(sideSign * kbOffsetX, 0.012, 0.21);
 
     // Spacebar faces the character (-Z), F-row faces outward (+Z)!
     // Subtle slope slightly higher at F-row (+Z) and lower at spacebar (-Z)
@@ -593,9 +593,9 @@ export class DeskRig {
       });
     }
 
-    // Position 3D mouse right beside the numpad side
-    const mouseX = layoutId === "104" ? 0.74 : layoutId === "98" ? 0.68 : 0.6;
-    this.mouseBasePos.set(-sideSign * mouseX, 0.012, 0.16);
+    // Position 3D mouse right beside the numpad side with clean ergonomic reach
+    const mouseX = layoutId === "104" ? 0.68 : layoutId === "98" ? 0.62 : 0.56;
+    this.mouseBasePos.set(-sideSign * mouseX, 0.012, 0.21);
     this.syncMouseMirror();
   }
 
@@ -785,6 +785,13 @@ export class DeskRig {
     this.rebuildLayout(this.layout.id, this.showLabels, mirror);
   }
 
+  /** Recommended ergonomic character center X aligned to the active layout's alpha typing block */
+  public getRecommendedAvatarX(): number {
+    const sideSign = this.mirrorDesk ? -1 : 1;
+    const base = this.layout.id === "104" ? 0.16 : this.layout.id === "98" ? 0.12 : 0.06;
+    return sideSign * base;
+  }
+
   /** Which arm (in screen X) owns the mouse: screenLeft (-X) in true character view, screenRight (+X) if mirrored */
   public getMouseScreenSide(): ScreenSide {
     return this.mirrorDesk ? "screenRight" : "screenLeft";
@@ -849,6 +856,19 @@ export class DeskRig {
     cap.mesh.getWorldPosition(this.tempVec);
     this.tempVec.y += 0.026;
     return this.tempVec.clone();
+  }
+
+  /**
+   * Exact keycap world position for the specified arm.
+   * For the wide 6.25u Spacebar, picks the pressing hand's natural side of the bar so neither arm crosses unnecessarily.
+   */
+  public getKeyWorldPositionForHand(code: string, screenSide: ScreenSide): THREE.Vector3 | null {
+    const pos = this.getKeyWorldPosition(code);
+    if (!pos) return null;
+    if (code === "Space") {
+      pos.x += screenSide === "screenLeft" ? -0.075 : 0.075;
+    }
+    return pos;
   }
 
   public getHomeHandWorldPosition(screenSide: ScreenSide): THREE.Vector3 {

@@ -58,10 +58,14 @@ export class AvatarController {
   private screenLeftHand: HandStrikeState;
   private screenRightHand: HandStrikeState;
 
-  // Calibration offsets
+  // Calibration offsets & smooth ergonomic reach assist (shift/yaw/lean)
   private offsetY = 0;
   private offsetZ = 0;
   private userScale = 1.0;
+  private calibratedBaseX = 0;
+  private smoothTorsoShiftX = 0;
+  private smoothTorsoYaw = 0;
+  private smoothTorsoLean = 0;
 
   // Reusable scratch objects
   private readonly poleLeft = new THREE.Vector3();
@@ -214,9 +218,14 @@ export class AvatarController {
   }
 
   private applyCalibration(): void {
+    // Align avatar X ergonomically to the active keyboard layout's alpha typing center
+    const recommendedX = this.desk.getRecommendedAvatarX();
+    // Preserve any model-specific shoulder centering offset encoded in basePosition.x relative to default 0.14
     const mirrorSign = this.desk.getMouseScreenSide() === "screenRight" ? -1 : 1;
+    const modelDeltaX = (this.avatar.basePosition.x - 0.14) * mirrorSign;
+    this.calibratedBaseX = recommendedX + modelDeltaX;
     this.avatar.root.position.set(
-      this.avatar.basePosition.x * mirrorSign,
+      this.calibratedBaseX + this.smoothTorsoShiftX,
       this.avatar.basePosition.y + this.offsetY,
       this.avatar.basePosition.z + this.offsetZ
     );
@@ -225,34 +234,26 @@ export class AvatarController {
   }
 
   /**
-   * Compress keycap world positions into a compact, cozy, clip-free motion zone around each hand's
-   * natural home anchor. Exact keycaps still depress & glow on the 3D keyboard, while the character's
-   * hands stay comfortably on their own side without over-stretching or crossing into the torso.
+   * Resolve exact keycap target world position with zero artificial compression!
+   * Belly-detour swivel IK + upper-body yaw/shift keep the entire arm clear of the belly while landing
+   * pinpoint-accurately on the pressed keycap. Only extreme cross-desk single-hand keys are softly clamped.
    */
-  private compressTypingTarget(
+  private resolveTypingTarget(
     rawPos: THREE.Vector3,
     side: ScreenSide,
     singleHandMode: boolean
   ): THREE.Vector3 {
-    const home = this.desk.getHomeHandWorldPosition(side);
-    const maxDx = singleHandMode ? 0.16 : 0.13;
-    const maxDz = singleHandMode ? 0.09 : 0.075;
-    const blendX = singleHandMode ? 0.34 : 0.36;
-    const blendZ = singleHandMode ? 0.4 : 0.42;
-
-    const dx = THREE.MathUtils.clamp((rawPos.x - home.x) * blendX, -maxDx, maxDx);
-    const dz = THREE.MathUtils.clamp((rawPos.z - home.z) * blendZ, -maxDz, maxDz);
-
-    // Enforce side-of-body separation so left/right paws never cross across the belly
-    const torsoX = this.avatar.root.position.x;
-    let safeX = home.x + dx;
-    if (side === "screenLeft") {
-      safeX = Math.min(safeX, torsoX - 0.16);
-    } else {
-      safeX = Math.max(safeX, torsoX + 0.16);
+    const out = rawPos.clone();
+    if (singleHandMode) {
+      // Prevent one single arm from twisting across the entire far half of the desk (e.g., left arm hitting Numpad while right arm holds mouse)
+      const torsoX = this.calibratedBaseX;
+      if (side === "screenLeft") {
+        out.x = Math.min(out.x, torsoX + 0.24);
+      } else {
+        out.x = Math.max(out.x, torsoX - 0.24);
+      }
     }
-
-    return new THREE.Vector3(safeX, rawPos.y, home.z + dz);
+    return out;
   }
 
   public onKey(code: string, pressed: boolean): void {
@@ -300,8 +301,10 @@ export class AvatarController {
         targetPos.x += (Math.random() - 0.5) * 0.08;
         targetPos.z += (Math.random() - 0.5) * 0.04;
       } else {
-        const raw = this.desk.getKeyWorldPosition(code) ?? this.desk.getHomeHandWorldPosition(side);
-        targetPos = this.compressTypingTarget(raw, side, true);
+        const raw =
+          this.desk.getKeyWorldPositionForHand(code, side) ??
+          this.desk.getHomeHandWorldPosition(side);
+        targetPos = this.resolveTypingTarget(raw, side, true);
       }
     } else if (this.privacyMode) {
       side = this.privacyToggleSide;
@@ -311,8 +314,10 @@ export class AvatarController {
       targetPos.z += (Math.random() - 0.5) * 0.04;
     } else {
       side = this.desk.getKeyScreenSide(code);
-      const raw = this.desk.getKeyWorldPosition(code) ?? this.desk.getHomeHandWorldPosition(side);
-      targetPos = this.compressTypingTarget(raw, side, false);
+      const raw =
+        this.desk.getKeyWorldPositionForHand(code, side) ??
+        this.desk.getHomeHandWorldPosition(side);
+      targetPos = this.resolveTypingTarget(raw, side, false);
     }
 
     this.pressedKeySide.set(code, side);
@@ -404,6 +409,52 @@ export class AvatarController {
       1 - Math.exp(-listenRate * dt)
     );
 
+    // 0. Smooth ergonomic upper-body reach assist (gentle torso shift, yaw & forward lean toward active keys/mouse)
+    // Swinging the chest toward a reaching hand brings that shoulder forward in front of the belly, shortening reach and preventing clipping!
+    const mouseSide = this.desk.getMouseScreenSide();
+    const mouseLocked = this.stateMachine.isMouseHandLocked();
+    let desiredShiftX = 0;
+    let desiredTorsoYaw = 0;
+    let desiredTorsoLean = 0;
+
+    if (state === "TYPING" || state === "MOUSING") {
+      const leftRecency = Math.max(0, 1 - (this.elapsed - this.screenLeftHand.lastKeyAt) / 0.85);
+      const rightRecency = Math.max(0, 1 - (this.elapsed - this.screenRightHand.lastKeyAt) / 0.85);
+      const wL = mouseSide === "screenLeft" && mouseLocked ? Math.max(0.65, leftRecency) : leftRecency;
+      const wR = mouseSide === "screenRight" && mouseLocked ? Math.max(0.65, rightRecency) : rightRecency;
+      const wSum = wL + wR;
+      if (wSum > 0.01) {
+        const focusX =
+          (this.screenLeftHand.targetPos.x * wL + this.screenRightHand.targetPos.x * wR) / wSum;
+        const focusZ = Math.max(
+          wL > 0.1 ? this.screenLeftHand.targetPos.z : 0,
+          wR > 0.1 ? this.screenRightHand.targetPos.z : 0
+        );
+        const relX = focusX - this.calibratedBaseX;
+        desiredShiftX = THREE.MathUtils.clamp(relX * 0.22, -0.11, 0.11);
+        desiredTorsoYaw = THREE.MathUtils.clamp(relX * 0.34, -0.24, 0.24);
+        desiredTorsoLean = THREE.MathUtils.clamp((focusZ - 0.14) * 0.3, 0, 0.11);
+      }
+    }
+
+    const reachAssistLerp = 1 - Math.exp(-7.5 * dt);
+    this.smoothTorsoShiftX = THREE.MathUtils.lerp(
+      this.smoothTorsoShiftX,
+      desiredShiftX,
+      reachAssistLerp
+    );
+    this.smoothTorsoYaw = THREE.MathUtils.lerp(
+      this.smoothTorsoYaw,
+      desiredTorsoYaw,
+      reachAssistLerp
+    );
+    this.smoothTorsoLean = THREE.MathUtils.lerp(
+      this.smoothTorsoLean,
+      desiredTorsoLean,
+      reachAssistLerp
+    );
+    this.avatar.root.position.x = this.calibratedBaseX + this.smoothTorsoShiftX;
+
     // 1. Breathing + speed-coupled typing bounce + beat-tempo-driven music head/body sway
     const breath = Math.sin(this.elapsed * 2.3) * 0.025;
     const typingBob =
@@ -444,8 +495,8 @@ export class AvatarController {
 
     if (this.avatar.spine) {
       this.tempEuler.set(
-        breath + sleepDroop * 0.65,
-        0,
+        breath + sleepDroop * 0.65 + this.smoothTorsoLean * 0.55,
+        this.smoothTorsoYaw * 0.45,
         Math.sin(this.elapsed * 1.1) * 0.015 + musicGroove * 0.55 + sleepSideTilt * 0.25
       );
       this.tempQuat.setFromEuler(this.tempEuler);
@@ -480,10 +531,11 @@ export class AvatarController {
     const pitchGazeY = this.preventHeadLookDown ? Math.min(0, this.smoothGazeY) : this.smoothGazeY;
 
     if (this.avatar.chest) {
-      const chestPitch = typingBob + sleepDroop * 0.4 + Math.abs(musicGroove) * 0.22;
+      const chestPitch =
+        typingBob + sleepDroop * 0.4 + Math.abs(musicGroove) * 0.22 + this.smoothTorsoLean * 0.45;
       this.tempEuler.set(
-        this.preventHeadLookDown ? Math.min(0.02, chestPitch) : chestPitch,
-        this.smoothGazeX * 0.12 + musicYawSway * 0.2,
+        this.preventHeadLookDown ? Math.min(0.08, chestPitch) : chestPitch,
+        this.smoothGazeX * 0.12 + musicYawSway * 0.2 + this.smoothTorsoYaw * 0.55,
         state === "PETTING"
           ? Math.sin(this.elapsed * 4.5) * 0.04
           : musicGroove * 0.52 + sleepSideTilt * 0.3
@@ -493,10 +545,10 @@ export class AvatarController {
     }
 
     if (this.avatar.neck) {
-      const neckPitch = pitchGazeY * 0.12 + sleepDroop * 0.45;
+      const neckPitch = pitchGazeY * 0.12 + sleepDroop * 0.45 - this.smoothTorsoLean * 0.35;
       this.tempEuler.set(
         this.preventHeadLookDown ? Math.min(0, neckPitch) : neckPitch,
-        this.smoothGazeX * 0.16 + musicYawSway * 0.35,
+        this.smoothGazeX * 0.16 + musicYawSway * 0.35 - this.smoothTorsoYaw * 0.35,
         musicGroove * 0.45 + sleepSideTilt * 0.35
       );
       this.tempQuat.setFromEuler(this.tempEuler);
@@ -518,13 +570,20 @@ export class AvatarController {
               0.34
             )
           : 0;
-      let headPitch = pitchGazeY * 0.22 + sleepDroop * 0.55 + petNod + happyNod + musicNod;
+      // Counter-pitch gently when spine leans forward so head stays level when preventHeadLookDown is enabled
+      let headPitch =
+        pitchGazeY * 0.22 +
+        sleepDroop * 0.55 +
+        petNod +
+        happyNod +
+        musicNod -
+        this.smoothTorsoLean * 0.65;
       if (this.preventHeadLookDown) {
-        headPitch = Math.min(0, headPitch);
+        headPitch = Math.min(-this.smoothTorsoLean * 0.65, headPitch);
       }
       this.tempEuler.set(
         headPitch,
-        this.smoothGazeX * 0.32 + musicYawSway,
+        this.smoothGazeX * 0.32 + musicYawSway - this.smoothTorsoYaw * 0.35,
         THREE.MathUtils.clamp(petTilt + musicGroove * 1.08 + sleepSideTilt, -0.46, 0.46)
       );
       this.tempQuat.setFromEuler(this.tempEuler);
@@ -550,9 +609,6 @@ export class AvatarController {
 
     const mouseGrip = this.desk.getMouseGripWorldPosition();
     mouseGrip.y += pawClear * 0.65;
-
-    const mouseSide = this.desk.getMouseScreenSide();
-    const mouseLocked = this.stateMachine.isMouseHandLocked();
 
     const updateHandTarget = (side: ScreenSide, homePos: THREE.Vector3) => {
       const hand = this.getHandState(side);
@@ -592,10 +648,14 @@ export class AvatarController {
     const scaleMul = this.avatar.baseScale * this.userScale;
     const torsoGuard: TorsoGuard = {
       centerX: torsoCenter.x,
-      centerZ: torsoCenter.z,
+      centerZ: torsoCenter.z + this.avatar.torsoCenterOffsetZ * scaleMul,
       radiusX: this.avatar.torsoRadiusX * scaleMul,
       radiusZ: this.avatar.torsoRadiusZ * scaleMul,
+      armClearance: this.avatar.armClearance * scaleMul,
+      bellyMinY: this.avatar.bellyMinY + this.offsetY,
+      bellyMaxY: this.avatar.bellyMaxY + this.offsetY,
       minElbowY: 0.14,
+      maxStretch: 1.46,
     };
 
     // Compute live choreography targets for all 5 auto-switching music listening moves!
@@ -727,13 +787,15 @@ export class AvatarController {
       this.listenTargetsInitialized = false;
     }
 
-    const clampHandSafe = (pos: THREE.Vector3, sideSign: -1 | 1) => {
+    const clampHandSafe = (pos: THREE.Vector3) => {
       const safe = pos.clone();
       safe.y = Math.max(safe.y, 0.08 + pawClear * 0.7);
-      const inward = sideSign * (safe.x - torsoGuard.centerX) < torsoGuard.radiusX * 0.95;
-      const frontZ = torsoGuard.centerZ + torsoGuard.radiusZ * 1.25;
-      if (inward && safe.z < frontZ) {
-        safe.z = frontZ;
+      // Keep hand cleanly in front of the actual belly surface if user pulls avatar forward with offsetZ
+      const frontBellyZ =
+        torsoGuard.centerZ + torsoGuard.radiusZ + torsoGuard.armClearance * 0.35;
+      const inBellyWidth = Math.abs(safe.x - torsoGuard.centerX) < torsoGuard.radiusX * 0.92;
+      if (inBellyWidth && safe.z < frontBellyZ) {
+        safe.z = frontBellyZ;
       }
       return safe;
     };
@@ -743,28 +805,28 @@ export class AvatarController {
     if (this.avatar.screenLeftArm) {
       const shoulderL = new THREE.Vector3();
       this.avatar.screenLeftArm.upperArm.getWorldPosition(shoulderL);
-      const deskTargetL = clampHandSafe(this.screenLeftHand.currentPos, -1);
+      const deskTargetL = clampHandSafe(this.screenLeftHand.currentPos);
       const finalTargetL =
         this.listeningBlend > 0.005
           ? deskTargetL.lerp(this.smoothListenTargetL, this.listeningBlend)
           : deskTargetL;
       const actL = leftIsMouseGrip ? 0 : this.screenLeftHand.typingActivity * deskWeight;
       const phaseL = this.typingSwingPhase;
-      const elbowSwingYL = Math.sin(phaseL) * (0.035 + this.typingSpeedNorm * 0.14) * actL;
-      const elbowSwingXL = -Math.abs(Math.cos(phaseL)) * (0.02 + this.typingSpeedNorm * 0.08) * actL;
+      const elbowSwingYL = Math.sin(phaseL) * (0.035 + this.typingSpeedNorm * 0.13) * actL;
+      const elbowSwingXL = -Math.abs(Math.cos(phaseL)) * (0.02 + this.typingSpeedNorm * 0.07) * actL;
       const poleY =
-        THREE.MathUtils.lerp(shoulderL.y - 0.04, shoulderL.y + poleOffsetYL, this.listeningBlend) +
+        THREE.MathUtils.lerp(shoulderL.y + 0.06, shoulderL.y + poleOffsetYL, this.listeningBlend) +
         elbowSwingYL;
       const poleZ = THREE.MathUtils.lerp(
-        shoulderL.z + 0.36,
+        shoulderL.z + 0.48,
         shoulderL.z + poleOffsetZL,
         this.listeningBlend
       );
-      this.poleLeft.set(shoulderL.x - 0.95 + elbowSwingXL, poleY, poleZ);
+      this.poleLeft.set(shoulderL.x - 0.92 + elbowSwingXL, poleY, poleZ);
       solveTwoBoneIK(this.avatar.screenLeftArm, finalTargetL, this.poleLeft, torsoGuard);
 
       if (actL > 0.01) {
-        const wristRock = (0.04 + this.typingSpeedNorm * 0.16) * actL;
+        const wristRock = (0.04 + this.typingSpeedNorm * 0.15) * actL;
         this.tempEuler.set(
           Math.sin(phaseL * 2) * wristRock * 0.65,
           0,
@@ -778,28 +840,28 @@ export class AvatarController {
     if (this.avatar.screenRightArm) {
       const shoulderR = new THREE.Vector3();
       this.avatar.screenRightArm.upperArm.getWorldPosition(shoulderR);
-      const deskTargetR = clampHandSafe(this.screenRightHand.currentPos, 1);
+      const deskTargetR = clampHandSafe(this.screenRightHand.currentPos);
       const finalTargetR =
         this.listeningBlend > 0.005
           ? deskTargetR.lerp(this.smoothListenTargetR, this.listeningBlend)
           : deskTargetR;
       const actR = rightIsMouseGrip ? 0 : this.screenRightHand.typingActivity * deskWeight;
       const phaseR = this.typingSwingPhase + Math.PI;
-      const elbowSwingYR = Math.sin(phaseR) * (0.035 + this.typingSpeedNorm * 0.14) * actR;
-      const elbowSwingXR = Math.abs(Math.cos(phaseR)) * (0.02 + this.typingSpeedNorm * 0.08) * actR;
+      const elbowSwingYR = Math.sin(phaseR) * (0.035 + this.typingSpeedNorm * 0.13) * actR;
+      const elbowSwingXR = Math.abs(Math.cos(phaseR)) * (0.02 + this.typingSpeedNorm * 0.07) * actR;
       const poleY =
-        THREE.MathUtils.lerp(shoulderR.y - 0.04, shoulderR.y + poleOffsetYR, this.listeningBlend) +
+        THREE.MathUtils.lerp(shoulderR.y + 0.06, shoulderR.y + poleOffsetYR, this.listeningBlend) +
         elbowSwingYR;
       const poleZ = THREE.MathUtils.lerp(
-        shoulderR.z + 0.36,
+        shoulderR.z + 0.48,
         shoulderR.z + poleOffsetZR,
         this.listeningBlend
       );
-      this.poleRight.set(shoulderR.x + 0.95 + elbowSwingXR, poleY, poleZ);
+      this.poleRight.set(shoulderR.x + 0.92 + elbowSwingXR, poleY, poleZ);
       solveTwoBoneIK(this.avatar.screenRightArm, finalTargetR, this.poleRight, torsoGuard);
 
       if (actR > 0.01) {
-        const wristRock = (0.04 + this.typingSpeedNorm * 0.16) * actR;
+        const wristRock = (0.04 + this.typingSpeedNorm * 0.15) * actR;
         this.tempEuler.set(
           Math.sin(phaseR * 2) * wristRock * 0.65,
           0,
@@ -832,7 +894,7 @@ export class AvatarController {
         : 0;
     const pressDip = !isMouseGrip && hand.activeHold && hand.strikeTimer <= 0.03 ? -0.014 : 0;
 
-    // Speed-coupled rhythmic hand sway while typing (scales in both frequency & amplitude with KPS)
+    // Speed-coupled rhythmic hand sway while typing (compact X/Z keeps paw squarely over the pressed keycap!)
     let swayX = 0;
     let swayY = 0;
     let swayZ = 0;
@@ -841,9 +903,9 @@ export class AvatarController {
       const handKpsNorm = THREE.MathUtils.clamp(hand.recentPresses.length / 7.5, 0, 1);
       const speed = Math.max(this.typingSpeedNorm, handKpsNorm * 0.85);
       const act = hand.typingActivity;
-      swayY = Math.abs(Math.sin(handPhase)) * (0.015 + speed * 0.048) * act;
-      swayX = Math.sin(handPhase) * (0.008 + speed * 0.032) * act;
-      swayZ = Math.cos(handPhase) * (0.005 + speed * 0.022) * act;
+      swayY = Math.abs(Math.sin(handPhase)) * (0.014 + speed * 0.046) * act;
+      swayX = Math.sin(handPhase) * (0.004 + speed * 0.014) * act;
+      swayZ = Math.cos(handPhase) * (0.003 + speed * 0.011) * act;
     }
 
     hand.currentPos.x = THREE.MathUtils.lerp(

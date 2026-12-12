@@ -8,6 +8,8 @@ export interface ArmChainRig {
   restUpperQuat: THREE.Quaternion;
   restLowerQuat: THREE.Quaternion;
   restHandQuat: THREE.Quaternion;
+  restLowerPos: THREE.Vector3;
+  restHandPos: THREE.Vector3;
   upperLength: number;
   lowerLength: number;
 }
@@ -42,9 +44,16 @@ export interface RiggedAvatar {
   earOffsetLocal: THREE.Vector3;
   /** Extra vertical clearance for thick/plush paws above keycaps & mouse */
   pawClearanceY: number;
-  /** Torso collision radii in world space for anti-clipping IK */
+  /** Torso collision radii in world space (unscaled) for anti-clipping IK */
   torsoRadiusX: number;
   torsoRadiusZ: number;
+  /** Offset from chest world position to belly ellipsoid center Z (usually slight back offset) */
+  torsoCenterOffsetZ: number;
+  /** World-space Y range of the chubby belly relative to root base position */
+  bellyMinY: number;
+  bellyMaxY: number;
+  /** Arm + fur shell clearance radius kept outside torso surface */
+  armClearance: number;
   /** Base calibrated root position & uniform scale before user offsets */
   basePosition: THREE.Vector3;
   baseScale: number;
@@ -149,6 +158,8 @@ function buildArmChain(
     restUpperQuat: upper.quaternion.clone(),
     restLowerQuat: lower.quaternion.clone(),
     restHandQuat: hand.quaternion.clone(),
+    restLowerPos: lower.position.clone(),
+    restHandPos: hand.position.clone(),
     upperLength,
     lowerLength,
   };
@@ -290,10 +301,14 @@ export function adaptExternalModel(
   modelObject.scale.multiplyScalar(targetScale);
   root.updateWorldMatrix(true, true);
 
-  // 3. Auto-fit position behind the desk so shoulders & belly sit cleanly above/behind the 104-key keyboard
-  const basePosition = new THREE.Vector3(0.06, 0.0, -0.32);
+  // 3. Auto-fit position behind the desk with clean belly-to-spacebar clearance
+  const basePosition = new THREE.Vector3(0.14, 0.0, -0.36);
   let torsoRadiusX = 0.28;
   let torsoRadiusZ = 0.24;
+  let torsoCenterOffsetZ = 0.0;
+  let bellyMinY = 0.0;
+  let bellyMaxY = 0.48;
+  const armClearance = 0.085;
   if (leftUpper && rightUpper) {
     const sl = new THREE.Vector3();
     const sr = new THREE.Vector3();
@@ -301,18 +316,65 @@ export function adaptExternalModel(
     rightUpper.getWorldPosition(sr);
     const shoulderSpan = sl.distanceTo(sr);
     const midShoulder = sl.add(sr).multiplyScalar(0.5);
-    basePosition.set(0.06 - midShoulder.x, 0.46 - midShoulder.y, -0.32 - midShoulder.z);
+    basePosition.set(0.14 - midShoulder.x, 0.42 - midShoulder.y, -0.36 - midShoulder.z);
     torsoRadiusX = Math.max(0.24, shoulderSpan * 0.56);
     torsoRadiusZ = Math.max(0.22, shoulderSpan * 0.48);
   } else {
     const box = new THREE.Box3().setFromObject(modelObject);
     const center = new THREE.Vector3();
     box.getCenter(center);
-    basePosition.set(-center.x, -box.min.y - 0.5, -0.32 - center.z);
+    basePosition.set(-center.x, -box.min.y - 0.5, -0.36 - center.z);
   }
 
   root.position.copy(basePosition);
   root.updateWorldMatrix(true, true);
+
+  // Measure actual torso/belly mesh ellipsoid directly from SkinnedMesh torso vertices for zero-clipping IK
+  const measuredTorsoBox = new THREE.Box3();
+  const sampleV = new THREE.Vector3();
+  modelObject.traverse((obj) => {
+    const sm = obj as THREE.SkinnedMesh;
+    if (!sm.isSkinnedMesh || !sm.skeleton) return;
+    const posAttr = sm.geometry.attributes.position;
+    const skinIdx = sm.geometry.attributes.skinIndex;
+    const skinW = sm.geometry.attributes.skinWeight;
+    if (!posAttr || !skinIdx || !skinW) return;
+    const bones = sm.skeleton.bones;
+    const step = Math.max(1, Math.floor(posAttr.count / 4000));
+    for (let i = 0; i < posAttr.count; i += step) {
+      let bestB = 0;
+      let bestW = -1;
+      for (let k = 0; k < 4; k++) {
+        const w = skinW.getComponent(i, k);
+        if (w > bestW) {
+          bestW = w;
+          bestB = skinIdx.getComponent(i, k);
+        }
+      }
+      const bName = bones[bestB]?.name ?? "";
+      if (/hips|spine|chest|torso/i.test(bName)) {
+        sampleV.fromBufferAttribute(posAttr, i).applyMatrix4(sm.matrixWorld);
+        if (sampleV.y >= 0.0 && sampleV.y <= 0.52) {
+          measuredTorsoBox.expandByPoint(sampleV);
+        }
+      }
+    }
+  });
+  if (!measuredTorsoBox.isEmpty()) {
+    const tSize = new THREE.Vector3();
+    const tCenter = new THREE.Vector3();
+    measuredTorsoBox.getSize(tSize);
+    measuredTorsoBox.getCenter(tCenter);
+    torsoRadiusX = Math.max(torsoRadiusX, tSize.x * 0.5);
+    torsoRadiusZ = Math.max(torsoRadiusZ, tSize.z * 0.5);
+    bellyMinY = Math.max(-0.05, measuredTorsoBox.min.y);
+    bellyMaxY = Math.min(0.55, measuredTorsoBox.max.y);
+    if (chest) {
+      const chestW = new THREE.Vector3();
+      chest.getWorldPosition(chestW);
+      torsoCenterOffsetZ = tCenter.z - chestW.z;
+    }
+  }
 
   // 4. Build arm chains AFTER scaling so upperLength/lowerLength are in final world scale
   const chainA = buildArmChain(leftUpper, leftLower, leftHand);
@@ -452,9 +514,13 @@ export function adaptExternalModel(
     screenLeftArm,
     screenRightArm,
     earOffsetLocal,
-    pawClearanceY: 0.032,
+    pawClearanceY: 0.036,
     torsoRadiusX,
     torsoRadiusZ,
+    torsoCenterOffsetZ,
+    bellyMinY,
+    bellyMaxY,
+    armClearance,
     basePosition,
     baseScale: 1.0,
     expressions,
