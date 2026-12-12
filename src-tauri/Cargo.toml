@@ -1,6 +1,6 @@
 [package]
 name = "keyboard-ani"
-version = "1.0.5"
+version = "1.0.6"
 description = "Windows 3D plush desktop companion synchronized with keyboard, mouse, and system audio"
 authors = ["KeyboardAni"]
 license = "PolyForm-Noncommercial-1.0.0"

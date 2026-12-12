@@ -41,8 +41,9 @@ export class AvatarController {
   private blinkCooldown = 2.6;
   private blinkPhase = -1;
 
-  // Rhythm bounce & typing-speed-coupled hand swing tracking
+  // Rhythm bounce, silky music sway envelope & typing-speed-coupled hand swing tracking
   private typingEnergy = 0;
+  private smoothMusicSwayEnv = 0;
   private recentKeyTimes: number[] = [];
   private lastKeyDownAt = -10;
   private smoothTypingKps = 0;
@@ -455,7 +456,7 @@ export class AvatarController {
     );
     this.avatar.root.position.x = this.calibratedBaseX + this.smoothTorsoShiftX;
 
-    // 1. Breathing + speed-coupled typing bounce + beat-tempo-driven music head/body sway
+    // 1. Breathing + speed-coupled typing bounce + silky left-right music sway (no jerky nodding or phase spikes!)
     const breath = Math.sin(this.elapsed * 2.3) * 0.025;
     const typingBob =
       Math.sin(this.typingSwingPhase) *
@@ -463,33 +464,31 @@ export class AvatarController {
       this.typingEnergy;
 
     const hasMusicMotion = music.active && state !== "SLEEPING";
+    const targetSwayEnv = hasMusicMotion
+      ? THREE.MathUtils.clamp(0.45 + music.level * 0.35 + music.bass * 0.35, 0, 1.15)
+      : 0;
+    const envRate = targetSwayEnv > this.smoothMusicSwayEnv ? 3.2 : 1.9;
+    this.smoothMusicSwayEnv = THREE.MathUtils.lerp(
+      this.smoothMusicSwayEnv,
+      targetSwayEnv,
+      1 - Math.exp(-envRate * dt)
+    );
+
     const swayGain = this.musicHeadSway;
     const activeGrooveMul =
       state === "LISTENING"
-        ? (0.45 + swayGain * 0.95) * (1.0 + this.listeningBlend * 0.55)
+        ? (0.5 + swayGain * 0.85) * (1.0 + this.listeningBlend * 0.35)
         : state === "PETTING"
-          ? swayGain * 0.25
+          ? swayGain * 0.22
           : swayGain;
 
-    // Head-sway frequency tracks detected music beat tempo (music.beatPhase); amplitude scales with musicHeadSway
-    const rhythmSwayWave = Math.sin(music.beatPhase * 0.5);
-    const rhythmNodWave = Math.abs(Math.sin(music.beatPhase));
-    const beatAccent = music.beatPulse * 0.045;
-    const musicEnergyAmp = 0.038 + music.bass * 0.072 + music.level * 0.025 + beatAccent;
-
-    const musicGroove = hasMusicMotion
-      ? THREE.MathUtils.clamp(rhythmSwayWave * musicEnergyAmp * activeGrooveMul, -0.34, 0.34)
-      : 0;
-    const musicYawSway =
-      hasMusicMotion && state !== "PETTING"
-        ? THREE.MathUtils.clamp(
-            Math.sin(music.beatPhase * 0.5 + 0.35) *
-              (0.022 + music.level * 0.048 + beatAccent * 0.5) *
-              activeGrooveMul,
-            -0.28,
-            0.28
-          )
-        : 0;
+    // Pure smooth sinusoidal left-right sway locked to detected music tempo (1 full cycle per 2 beats)
+    const swayWave = Math.sin(music.beatPhase * 0.5);
+    const musicGroove = THREE.MathUtils.clamp(
+      swayWave * 0.095 * this.smoothMusicSwayEnv * activeGrooveMul,
+      -0.34,
+      0.34
+    );
     const sleepDroop = state === "SLEEPING" && !this.preventHeadLookDown ? 0.22 : 0;
     const sleepSideTilt = state === "SLEEPING" && this.preventHeadLookDown ? 0.14 : 0;
 
@@ -497,7 +496,7 @@ export class AvatarController {
       this.tempEuler.set(
         breath + sleepDroop * 0.65 + this.smoothTorsoLean * 0.55,
         this.smoothTorsoYaw * 0.45,
-        Math.sin(this.elapsed * 1.1) * 0.015 + musicGroove * 0.55 + sleepSideTilt * 0.25
+        Math.sin(this.elapsed * 1.1) * 0.015 + musicGroove * 0.34 + sleepSideTilt * 0.25
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.spine.quaternion.copy(this.avatar.restSpineQuat).multiply(this.tempQuat);
@@ -508,9 +507,9 @@ export class AvatarController {
     let targetGazeY = this.cursorNY;
 
     if (state === "LISTENING") {
-      // Gently sway head left-right enjoying the music at detected tempo (keep chin slightly lifted)
-      targetGazeX = Math.sin(music.beatPhase * 0.5) * 0.36;
-      targetGazeY = -0.18 + Math.sin(music.beatPhase) * 0.08;
+      // Smooth gentle horizontal sway while enjoying music (no jerky vertical bobbing)
+      targetGazeX = swayWave * 0.28;
+      targetGazeY = -0.14;
     } else if (state === "IDLE") {
       targetGazeX = Math.sin(this.elapsed * 0.55) * 0.35;
       targetGazeY = -0.06 + Math.sin(this.elapsed * 0.38) * 0.08;
@@ -531,14 +530,13 @@ export class AvatarController {
     const pitchGazeY = this.preventHeadLookDown ? Math.min(0, this.smoothGazeY) : this.smoothGazeY;
 
     if (this.avatar.chest) {
-      const chestPitch =
-        typingBob + sleepDroop * 0.4 + Math.abs(musicGroove) * 0.22 + this.smoothTorsoLean * 0.45;
+      const chestPitch = typingBob + sleepDroop * 0.4 + this.smoothTorsoLean * 0.45;
       this.tempEuler.set(
         this.preventHeadLookDown ? Math.min(0.08, chestPitch) : chestPitch,
-        this.smoothGazeX * 0.12 + musicYawSway * 0.2 + this.smoothTorsoYaw * 0.55,
+        this.smoothGazeX * 0.12 + this.smoothTorsoYaw * 0.55,
         state === "PETTING"
           ? Math.sin(this.elapsed * 4.5) * 0.04
-          : musicGroove * 0.52 + sleepSideTilt * 0.3
+          : musicGroove * 0.38 + sleepSideTilt * 0.3
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.chest.quaternion.copy(this.avatar.restChestQuat).multiply(this.tempQuat);
@@ -548,8 +546,8 @@ export class AvatarController {
       const neckPitch = pitchGazeY * 0.12 + sleepDroop * 0.45 - this.smoothTorsoLean * 0.35;
       this.tempEuler.set(
         this.preventHeadLookDown ? Math.min(0, neckPitch) : neckPitch,
-        this.smoothGazeX * 0.16 + musicYawSway * 0.35 - this.smoothTorsoYaw * 0.35,
-        musicGroove * 0.45 + sleepSideTilt * 0.35
+        this.smoothGazeX * 0.16 - this.smoothTorsoYaw * 0.35,
+        musicGroove * 0.36 + sleepSideTilt * 0.35
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.neck.quaternion.copy(this.avatar.restNeckQuat).multiply(this.tempQuat);
@@ -562,29 +560,20 @@ export class AvatarController {
         this.stateMachine.happyBoost > 0.3 && state !== "PETTING"
           ? -Math.abs(Math.sin(this.elapsed * 14)) * 0.05 * this.stateMachine.happyBoost
           : 0;
-      const musicNod =
-        hasMusicMotion && state !== "PETTING"
-          ? -THREE.MathUtils.clamp(
-              (rhythmNodWave * (0.04 + music.bass * 0.075) + beatAccent * 0.85) * activeGrooveMul,
-              0,
-              0.34
-            )
-          : 0;
       // Counter-pitch gently when spine leans forward so head stays level when preventHeadLookDown is enabled
       let headPitch =
         pitchGazeY * 0.22 +
         sleepDroop * 0.55 +
         petNod +
-        happyNod +
-        musicNod -
+        happyNod -
         this.smoothTorsoLean * 0.65;
       if (this.preventHeadLookDown) {
         headPitch = Math.min(-this.smoothTorsoLean * 0.65, headPitch);
       }
       this.tempEuler.set(
         headPitch,
-        this.smoothGazeX * 0.32 + musicYawSway - this.smoothTorsoYaw * 0.35,
-        THREE.MathUtils.clamp(petTilt + musicGroove * 1.08 + sleepSideTilt, -0.46, 0.46)
+        this.smoothGazeX * 0.32 - this.smoothTorsoYaw * 0.35,
+        THREE.MathUtils.clamp(petTilt + musicGroove * 1.02 + sleepSideTilt, -0.44, 0.44)
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.head.quaternion.copy(this.avatar.restHeadQuat).multiply(this.tempQuat);
@@ -646,6 +635,11 @@ export class AvatarController {
       this.avatar.chest.getWorldPosition(torsoCenter);
     }
     const scaleMul = this.avatar.baseScale * this.userScale;
+    // Extend body guard upward through head+headphones during listening choreography so raised arms never clip the head!
+    const bodyTopY =
+      this.listeningBlend > 0.01
+        ? Math.max(this.avatar.bellyMaxY, 1.08) + this.offsetY
+        : this.avatar.bellyMaxY + this.offsetY;
     const torsoGuard: TorsoGuard = {
       centerX: torsoCenter.x,
       centerZ: torsoCenter.z + this.avatar.torsoCenterOffsetZ * scaleMul,
@@ -653,18 +647,18 @@ export class AvatarController {
       radiusZ: this.avatar.torsoRadiusZ * scaleMul,
       armClearance: this.avatar.armClearance * scaleMul,
       bellyMinY: this.avatar.bellyMinY + this.offsetY,
-      bellyMaxY: this.avatar.bellyMaxY + this.offsetY,
-      minElbowY: 0.14,
+      bellyMaxY: bodyTopY,
+      minElbowY: 0.16,
       maxStretch: 1.46,
     };
 
-    // Compute live choreography targets for all 5 auto-switching music listening moves!
+    // Compute clip-free live choreography targets for all 6 auto-switching music listening moves!
     const rawListenL = new THREE.Vector3();
     const rawListenR = new THREE.Vector3();
-    let poleOffsetYL = -0.16;
-    let poleOffsetYR = -0.16;
-    let poleOffsetZL = 0.24;
-    let poleOffsetZR = 0.24;
+    let poleOffsetYL = -0.06;
+    let poleOffsetYR = -0.06;
+    let poleOffsetZL = 0.44;
+    let poleOffsetZR = 0.44;
 
     if (this.listeningBlend > 0.005) {
       const earParent = this.avatar.head ?? this.avatar.root;
@@ -675,102 +669,119 @@ export class AvatarController {
       const earWorldR = new THREE.Vector3(earOff.x, earOff.y, earOff.z).applyMatrix4(
         earParent.matrixWorld
       );
+      const cx = torsoGuard.centerX;
+      const bodyOutX = torsoGuard.radiusX + torsoGuard.armClearance;
+      // Guaranteed front plane safely clear of belly surface + fur + plush paw thickness
+      const frontSafeZ = torsoGuard.centerZ + torsoGuard.radiusZ + torsoGuard.armClearance + 0.12;
       const beat = Math.sin(music.beatPhase);
       const beatCos = Math.cos(music.beatPhase);
-      const bassAmp = 0.55 + music.bass * 0.9;
+      const halfBeat = Math.sin(music.beatPhase * 0.5);
+      const halfBeatCos = Math.cos(music.beatPhase * 0.5);
+      const smoothAmp = 0.55 + this.smoothMusicSwayEnv * 0.55;
       const move: ListeningMove = this.stateMachine.listeningMove;
 
       if (move === "cheer_wave") {
-        // Move 1: Both paws raised high waving cheerfully like at a concert!
-        const wave = Math.sin(this.elapsed * 5.2) * 0.12 * bassAmp;
-        const bounce = Math.abs(beat) * 0.055 * bassAmp;
-        rawListenL.set(earWorldL.x - 0.09 + wave, earWorldL.y + 0.14 + bounce, earWorldL.z + 0.08);
-        rawListenR.set(earWorldR.x + 0.09 + wave, earWorldR.y + 0.14 + bounce, earWorldR.z + 0.08);
-        poleOffsetYL = -0.22;
-        poleOffsetYR = -0.22;
-      } else if (move === "dj_scratch") {
-        // Move 2: One paw raised near ear like a DJ while the other scratches over the desk/mouse!
-        rawListenR.set(
-          earWorldR.x + 0.03,
-          earWorldR.y - 0.01 + beat * 0.018 * bassAmp,
-          earWorldR.z + 0.06
-        );
+        // Move 1: Both paws raised high & wide outside the headphones waving smoothly in unison!
+        const wave = halfBeat * 0.075 * smoothAmp;
+        const bounce = (0.5 + 0.5 * beat) * 0.06 * smoothAmp;
+        const cheerZ = Math.max(earWorldL.z + 0.24, frontSafeZ - 0.1);
         rawListenL.set(
-          mouseGrip.x + 0.06 + beat * 0.08 * bassAmp,
-          mouseGrip.y + 0.045 + Math.abs(beatCos) * 0.04,
-          mouseGrip.z + beatCos * 0.06 * bassAmp
-        );
-        poleOffsetYL = -0.05;
-        poleOffsetZL = 0.34;
-      } else if (move === "desk_drum") {
-        // Move 3: Playful alternating drum bops above the keyboard synced to the beat!
-        const liftL = Math.max(0, beat) * 0.13 * bassAmp;
-        const liftR = Math.max(0, -beat) * 0.13 * bassAmp;
-        rawListenL.set(
-          torsoGuard.centerX - 0.36 + beatCos * 0.04,
-          0.14 + pawClear + liftL,
-          0.14 + beat * 0.03
+          Math.min(earWorldL.x - 0.16, cx - bodyOutX - 0.08) + Math.min(0.03, wave),
+          earWorldL.y + 0.16 + bounce,
+          cheerZ
         );
         rawListenR.set(
-          torsoGuard.centerX + 0.36 - beatCos * 0.04,
-          0.14 + pawClear + liftR,
-          0.14 - beat * 0.03
+          Math.max(earWorldR.x + 0.16, cx + bodyOutX + 0.08) + Math.max(-0.03, wave),
+          earWorldR.y + 0.16 + bounce,
+          cheerZ
         );
-        poleOffsetYL = -0.04;
-        poleOffsetYR = -0.04;
-        poleOffsetZL = 0.36;
-        poleOffsetZR = 0.36;
-      } else if (move === "sway_clap") {
-        // Move 4: Bouncy rhythmic clap/sway in front of the desk, safely clear of belly!
-        const clapIn = (0.5 + 0.5 * Math.sin(this.elapsed * 7.2)) * 0.14 * bassAmp;
-        const swayY = Math.sin(this.elapsed * 3.6) * 0.05;
-        const frontSafeZ = torsoGuard.centerZ + torsoGuard.radiusZ * 1.45;
-        rawListenL.set(torsoGuard.centerX - 0.34 + clapIn, 0.34 + swayY, frontSafeZ + 0.05);
-        rawListenR.set(torsoGuard.centerX + 0.34 - clapIn, 0.34 - swayY, frontSafeZ + 0.05);
         poleOffsetYL = -0.14;
         poleOffsetYR = -0.14;
-        poleOffsetZL = 0.32;
-        poleOffsetZR = 0.32;
+        poleOffsetZL = 0.42;
+        poleOffsetZR = 0.42;
+      } else if (move === "dj_scratch") {
+        // Move 2 (mirror-safe): One paw hovers cleanly beside the headphone cup, the mouse hand scratches over the mouse!
+        const scratchX = mouseGrip.x + beat * 0.055 * smoothAmp;
+        const scratchY = mouseGrip.y + 0.065 + (0.5 + 0.5 * beatCos) * 0.035;
+        const scratchZ = Math.max(frontSafeZ + 0.02, mouseGrip.z + beatCos * 0.045 * smoothAmp);
+
+        if (mouseSide === "screenLeft") {
+          rawListenL.set(scratchX, scratchY, scratchZ);
+          rawListenR.set(
+            Math.max(earWorldR.x + 0.15, cx + bodyOutX + 0.06),
+            earWorldR.y + 0.04 + halfBeat * 0.03 * smoothAmp,
+            Math.max(earWorldR.z + 0.24, frontSafeZ - 0.08)
+          );
+          poleOffsetYL = 0.02;
+          poleOffsetZL = 0.48;
+          poleOffsetYR = -0.1;
+          poleOffsetZR = 0.44;
+        } else {
+          rawListenR.set(scratchX, scratchY, scratchZ);
+          rawListenL.set(
+            Math.min(earWorldL.x - 0.15, cx - bodyOutX - 0.06),
+            earWorldL.y + 0.04 + halfBeat * 0.03 * smoothAmp,
+            Math.max(earWorldL.z + 0.24, frontSafeZ - 0.08)
+          );
+          poleOffsetYR = 0.02;
+          poleOffsetZR = 0.48;
+          poleOffsetYL = -0.1;
+          poleOffsetZL = 0.44;
+        }
+      } else if (move === "desk_drum") {
+        // Move 3: Playful alternating drum bops cleanly above the keyboard and clear of the belly flanks!
+        const liftL = (0.5 + 0.5 * beat) * 0.13 * smoothAmp;
+        const liftR = (0.5 - 0.5 * beat) * 0.13 * smoothAmp;
+        const drumZ = Math.max(frontSafeZ + 0.08, 0.2);
+        rawListenL.set(cx - 0.44 + beatCos * 0.03, 0.19 + pawClear + liftL, drumZ + beat * 0.02);
+        rawListenR.set(cx + 0.44 - beatCos * 0.03, 0.19 + pawClear + liftR, drumZ - beat * 0.02);
+        poleOffsetYL = 0.05;
+        poleOffsetYR = 0.05;
+        poleOffsetZL = 0.5;
+        poleOffsetZR = 0.5;
+      } else if (move === "sway_clap") {
+        // Move 4: Rhythmic clap cleanly in front of the belly with non-overlapping paw separation!
+        const clapPhase = 0.5 + 0.5 * beat;
+        const halfGap = THREE.MathUtils.lerp(0.38, 0.18, clapPhase * Math.min(1, smoothAmp));
+        const swayY = halfBeat * 0.045 * smoothAmp;
+        const clapZ = frontSafeZ + 0.15;
+        rawListenL.set(cx - halfGap, 0.36 + swayY, clapZ);
+        rawListenR.set(cx + halfGap, 0.36 - swayY, clapZ);
+        poleOffsetYL = -0.04;
+        poleOffsetYR = -0.04;
+        poleOffsetZL = 0.52;
+        poleOffsetZR = 0.52;
       } else if (move === "conductor_sway") {
-        // Move 5 (NEW): Graceful music conductor — right paw sweeps a smooth figure-8, left rises & falls!
-        const ph = this.elapsed * 3.4;
-        const figX = Math.sin(ph) * 0.14 * bassAmp;
-        const figY = Math.sin(ph * 2.0) * 0.09 * bassAmp;
-        const frontSafeZ = torsoGuard.centerZ + torsoGuard.radiusZ * 1.42;
+        // Move 5: Graceful music conductor — both paws sweep cleanly outside the torso & forward of the belly!
+        const figX = halfBeat * 0.095 * smoothAmp;
+        const figY = beat * 0.085 * smoothAmp;
+        const condZ = frontSafeZ + 0.13;
         rawListenR.set(
-          torsoGuard.centerX + 0.36 + figX,
-          0.52 + figY,
-          frontSafeZ + 0.08 + Math.cos(ph) * 0.04
+          cx + Math.max(0.42, bodyOutX * 0.88) + Math.max(-0.04, figX),
+          0.5 + figY,
+          condZ + 0.02 + halfBeatCos * 0.03
         );
         rawListenL.set(
-          torsoGuard.centerX - 0.38 - Math.sin(ph * 0.5) * 0.06,
-          0.36 + Math.cos(ph) * 0.08 * bassAmp,
-          frontSafeZ + 0.06
+          cx - Math.max(0.44, bodyOutX * 0.9) - Math.max(-0.03, halfBeat * 0.05),
+          0.38 + halfBeatCos * 0.075 * smoothAmp,
+          condZ
         );
-        poleOffsetYL = -0.14;
-        poleOffsetYR = -0.16;
-        poleOffsetZL = 0.3;
-        poleOffsetZR = 0.28;
+        poleOffsetYL = -0.06;
+        poleOffsetYR = -0.06;
+        poleOffsetZL = 0.48;
+        poleOffsetZR = 0.48;
       } else {
-        // Move 6 (NEW): "side_groovin" — alternating joyful pump-up bounce left & right on every beat!
-        const pump = Math.sin(this.elapsed * 5.8);
-        const upL = Math.max(0, pump) * 0.24 * bassAmp;
-        const upR = Math.max(0, -pump) * 0.24 * bassAmp;
-        const frontSafeZ = torsoGuard.centerZ + torsoGuard.radiusZ * 1.38;
-        rawListenL.set(
-          torsoGuard.centerX - 0.42 - upL * 0.18,
-          0.26 + upL,
-          frontSafeZ + 0.05
-        );
-        rawListenR.set(
-          torsoGuard.centerX + 0.42 + upR * 0.18,
-          0.26 + upR,
-          frontSafeZ + 0.05
-        );
-        poleOffsetYL = -0.18;
-        poleOffsetYR = -0.18;
-        poleOffsetZL = 0.28;
-        poleOffsetZR = 0.28;
+        // Move 6: "side_groovin" — alternating joyful pump-up bounce cleanly outside both flanks!
+        const upL = (0.5 + 0.5 * beat) * 0.22 * smoothAmp;
+        const upR = (0.5 - 0.5 * beat) * 0.22 * smoothAmp;
+        const sideX = Math.max(0.48, bodyOutX + 0.03);
+        const sideZ = frontSafeZ + 0.08;
+        rawListenL.set(cx - sideX - upL * 0.12, 0.28 + upL, sideZ);
+        rawListenR.set(cx + sideX + upR * 0.12, 0.28 + upR, sideZ);
+        poleOffsetYL = -0.08;
+        poleOffsetYR = -0.08;
+        poleOffsetZL = 0.46;
+        poleOffsetZR = 0.46;
       }
 
       if (!this.listenTargetsInitialized) {

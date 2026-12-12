@@ -146,6 +146,15 @@ export function solveTwoBoneIK(
     const steps = 16;
     const maxPhi = Math.PI * 0.85;
 
+    const evalBodyClearance = (pt: THREE.Vector3): number => {
+      if (pt.y < torsoGuard.bellyMinY || pt.y > torsoGuard.bellyMaxY) return Infinity;
+      // Gentle taper above shoulder height (y > 0.54) to hug the plush head + headphones silhouette
+      const taper = pt.y > 0.54 ? 0.94 : 1.0;
+      const dx = (pt.x - torsoGuard.centerX) / (rx * taper);
+      const dz = (pt.z - torsoGuard.centerZ) / (rz * taper);
+      return (Math.sqrt(dx * dx + dz * dz) - 1.0) * minRadius * taper;
+    };
+
     for (let i = -steps; i <= steps; i++) {
       const phi = (i / steps) * maxPhi;
       const cosP = Math.cos(phi) * circleRadius;
@@ -157,35 +166,23 @@ export function solveTwoBoneIK(
 
       let minClear = _candElbow.y - torsoGuard.minElbowY;
 
-      // Check outer upper-arm (t=0.8), elbow itself, and forearm (t=0.25, 0.5, 0.75)
       // 5a. Outer upper arm near elbow
       _samplePt.lerpVectors(_a, _candElbow, 0.8);
-      if (_samplePt.y >= torsoGuard.bellyMinY && _samplePt.y <= torsoGuard.bellyMaxY) {
-        const dx = (_samplePt.x - torsoGuard.centerX) / rx;
-        const dz = (_samplePt.z - torsoGuard.centerZ) / rz;
-        const clear = (Math.sqrt(dx * dx + dz * dz) - 1.0) * minRadius;
-        if (clear < minClear) minClear = clear;
-      }
+      const cUpper = evalBodyClearance(_samplePt);
+      if (cUpper < minClear) minClear = cUpper;
 
       // 5b. Elbow joint
-      if (_candElbow.y >= torsoGuard.bellyMinY && _candElbow.y <= torsoGuard.bellyMaxY) {
-        const dx = (_candElbow.x - torsoGuard.centerX) / rx;
-        const dz = (_candElbow.z - torsoGuard.centerZ) / rz;
-        const clear = (Math.sqrt(dx * dx + dz * dz) - 1.0) * minRadius;
-        if (clear < minClear) minClear = clear;
-      }
+      const cElbow = evalBodyClearance(_candElbow);
+      if (cElbow < minClear) minClear = cElbow;
 
       // 5c. Forearm segment (Elbow -> Target)
       for (let j = 0; j < FOREARM_SAMPLES.length; j++) {
         _samplePt.lerpVectors(_candElbow, _clampedTarget, FOREARM_SAMPLES[j]);
-        if (_samplePt.y < torsoGuard.bellyMinY || _samplePt.y > torsoGuard.bellyMaxY) continue;
-        const dx = (_samplePt.x - torsoGuard.centerX) / rx;
-        const dz = (_samplePt.z - torsoGuard.centerZ) / rz;
-        const clear = (Math.sqrt(dx * dx + dz * dz) - 1.0) * minRadius;
-        if (clear < minClear) minClear = clear;
+        const cFore = evalBodyClearance(_samplePt);
+        if (cFore < minClear) minClear = cFore;
       }
 
-      // Strongly penalize any belly/floor penetration; once clear, stay closest to natural outward pole
+      // Strongly penalize any belly/head/floor penetration; once clear, stay closest to natural outward pole
       const clearanceTerm = minClear < 0 ? minClear * 14.0 : Math.min(minClear, 0.08) * 2.0;
       const score = clearanceTerm - Math.abs(phi) * 0.035;
       if (score > bestScore) {

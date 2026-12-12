@@ -200,13 +200,14 @@ export class MusicEarEffect {
   private smoothLeft = 0;
   private smoothRight = 0;
 
-  // Real-time beat/tempo tracker (onset + median IBI + smooth PLL)
+  // Real-time smooth tempo tracker (onset + median IBI, strictly continuous phase with zero jumps)
   private fastEnergyEnv = 0;
   private slowEnergyEnv = 0;
   private prevOnsetFlux = 0;
   private sinceLastBeat = 0;
   private beatIntervals: number[] = [];
-  private estimatedBeatHz = 1.65;
+  private targetBeatHz = 1.45;
+  private estimatedBeatHz = 1.45;
   private beatPhase = 0;
   private beatPulse = 0;
 
@@ -742,65 +743,64 @@ export class MusicEarEffect {
 
     const active = this.enabled && (this.smoothLevel > 0.015 || this.smoothBass > 0.015);
 
-    // Real-time onset & tempo estimation so head swaying frequency tracks music rhythm!
+    // Real-time smooth tempo estimation (strictly monotonic phase — zero phase jumps or stutter!)
     const instantRhythm = targetBass * 0.72 + targetLevel * 0.28;
-    this.fastEnergyEnv += (instantRhythm - this.fastEnergyEnv) * (1 - Math.exp(-20 * dt));
-    this.slowEnergyEnv += (instantRhythm - this.slowEnergyEnv) * (1 - Math.exp(-2.4 * dt));
+    this.fastEnergyEnv += (instantRhythm - this.fastEnergyEnv) * (1 - Math.exp(-16 * dt));
+    this.slowEnergyEnv += (instantRhythm - this.slowEnergyEnv) * (1 - Math.exp(-2.2 * dt));
     const onsetFlux = this.fastEnergyEnv - this.slowEnergyEnv;
 
     if (active) {
       this.sinceLastBeat += dt;
-      this.beatPulse = Math.max(0, this.beatPulse - dt * 4.2);
+      this.beatPulse = Math.max(0, this.beatPulse - dt * 3.2);
 
-      const threshold = 0.036 + this.slowEnergyEnv * 0.14;
+      const threshold = 0.04 + this.slowEnergyEnv * 0.16;
       if (
         onsetFlux > threshold &&
-        this.fastEnergyEnv > 0.12 &&
+        this.fastEnergyEnv > 0.13 &&
         onsetFlux >= this.prevOnsetFlux &&
-        this.sinceLastBeat >= 0.26
+        this.sinceLastBeat >= 0.32
       ) {
         const ibi = this.sinceLastBeat;
         this.sinceLastBeat = 0;
-        this.beatPulse = Math.min(1.0, Math.max(this.beatPulse, 0.45 + targetBass * 0.65));
+        this.beatPulse = Math.min(1.0, Math.max(this.beatPulse, 0.4 + targetBass * 0.5));
 
-        if (ibi <= 1.45) {
+        if (ibi <= 1.5) {
+          // Fold half/double-time into natural head-sway beat range [0.42s, 1.05s] (~57–143 BPM)
           let folded = ibi;
-          while (folded < 0.3) folded *= 2;
-          while (folded > 0.98) folded *= 0.5;
+          while (folded < 0.42) folded *= 2;
+          while (folded > 1.05) folded *= 0.5;
           this.beatIntervals.push(folded);
-          if (this.beatIntervals.length > 7) {
+          if (this.beatIntervals.length > 9) {
             this.beatIntervals.shift();
           }
           const sorted = [...this.beatIntervals].sort((a, b) => a - b);
           const medianIbi = sorted[Math.floor(sorted.length / 2)];
-          const targetHz = THREE.MathUtils.clamp(1 / medianIbi, 0.9, 3.4);
-          this.estimatedBeatHz = THREE.MathUtils.lerp(this.estimatedBeatHz, targetHz, 0.32);
+          const instHz = THREE.MathUtils.clamp(1 / medianIbi, 0.95, 2.38);
+          this.targetBeatHz = THREE.MathUtils.lerp(this.targetBeatHz, instHz, 0.22);
         }
-
-        // Smooth PLL pull toward beat peak (PI/2) so swaying locks cleanly without snapping
-        const twoPi = Math.PI * 2;
-        const wrapped = ((this.beatPhase % twoPi) + twoPi) % twoPi;
-        let phaseErr = Math.PI * 0.5 - wrapped;
-        if (phaseErr > Math.PI) phaseErr -= twoPi;
-        if (phaseErr < -Math.PI) phaseErr += twoPi;
-        this.beatPhase += phaseErr * 0.16;
-      } else if (this.sinceLastBeat > 1.75) {
+      } else if (this.sinceLastBeat > 1.8) {
         // Fallback for smooth/ambient passages without crisp percussive onsets
         const energyTempoHz = THREE.MathUtils.clamp(
-          1.05 + this.smoothLevel * 0.65 + this.smoothTreble * 0.55,
+          1.05 + this.smoothLevel * 0.55 + this.smoothTreble * 0.4,
           0.95,
-          2.4
+          2.0
         );
-        this.estimatedBeatHz = THREE.MathUtils.lerp(
-          this.estimatedBeatHz,
+        this.targetBeatHz = THREE.MathUtils.lerp(
+          this.targetBeatHz,
           energyTempoHz,
-          1 - Math.exp(-1.5 * dt)
+          1 - Math.exp(-1.0 * dt)
         );
       }
 
+      // Smoothly glide estimatedBeatHz toward targetBeatHz and advance phase monotonically
+      this.estimatedBeatHz = THREE.MathUtils.lerp(
+        this.estimatedBeatHz,
+        this.targetBeatHz,
+        1 - Math.exp(-1.6 * dt)
+      );
       this.beatPhase += dt * Math.PI * 2 * this.estimatedBeatHz;
     } else {
-      this.beatPulse = Math.max(0, this.beatPulse - dt * 5.0);
+      this.beatPulse = Math.max(0, this.beatPulse - dt * 4.0);
       this.sinceLastBeat = Math.min(2.0, this.sinceLastBeat + dt);
     }
     this.prevOnsetFlux = onsetFlux;
