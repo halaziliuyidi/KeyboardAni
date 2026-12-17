@@ -884,6 +884,52 @@ export class DeskRig {
     return new THREE.Vector3(screenSide === "screenLeft" ? -0.25 : 0.25, 0.1, 0.14);
   }
 
+  /** Compute exact world-space horizontal span and middle row of all active keycaps */
+  private getKeyboardSpanBounds(): { minX: number; maxX: number; midY: number; midZ: number } {
+    this.root.updateWorldMatrix(true, true);
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let sumY = 0;
+    let sumZ = 0;
+    let count = 0;
+    for (const cap of this.keycaps.values()) {
+      cap.mesh.getWorldPosition(this.tempVec);
+      if (this.tempVec.x < minX) minX = this.tempVec.x;
+      if (this.tempVec.x > maxX) maxX = this.tempVec.x;
+      sumY += this.tempVec.y;
+      sumZ += this.tempVec.z;
+      count++;
+    }
+    if (count === 0) {
+      return { minX: -0.45, maxX: 0.6, midY: 0.065, midZ: 0.21 };
+    }
+    return {
+      minX,
+      maxX,
+      midY: sumY / count + 0.026,
+      midZ: sumZ / count,
+    };
+  }
+
+  /** Evenly split the entire active keyboard width into 3 visual zones (0=left, 1=center, 2=right) */
+  public getKeyboardZoneHomePosition(zoneIndex: 0 | 1 | 2): THREE.Vector3 {
+    const { minX, maxX, midY, midZ } = this.getKeyboardSpanBounds();
+    const frac = (zoneIndex * 2 + 1) / 6; // 1/6, 3/6, 5/6
+    return new THREE.Vector3(THREE.MathUtils.lerp(minX, maxX, frac), midY + 0.034, midZ);
+  }
+
+  /** Map any pressed keycap to one of the 3 evenly divided horizontal keyboard zones (0=left, 1=center, 2=right) */
+  public getKeyThirdZone(code: string): 0 | 1 | 2 {
+    const pos = this.getKeyWorldPosition(code);
+    const { minX, maxX } = this.getKeyboardSpanBounds();
+    if (!pos) return 1;
+    const span = Math.max(0.05, maxX - minX);
+    const normX = THREE.MathUtils.clamp((pos.x - minX) / span, 0, 1);
+    if (normX < 1 / 3) return 0;
+    if (normX < 2 / 3) return 1;
+    return 2;
+  }
+
   public getMouseGripWorldPosition(): THREE.Vector3 {
     this.root.updateWorldMatrix(true, true);
     this.mouseGroup.getWorldPosition(this.tempVec);

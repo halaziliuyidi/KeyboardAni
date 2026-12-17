@@ -2,10 +2,10 @@ import "./style.css";
 import { installWebviewLockdown } from "./utils/lockdown";
 import { DeskScene, type HitZone } from "./scene/DeskScene";
 import { DeskRig } from "./scene/DeskRig";
-import { loadBuiltinCharacter } from "./avatar/CharacterLoader";
+import { loadCharacterById } from "./avatar/CharacterLoader";
 import type { RiggedAvatar } from "./avatar/SkeletonAdapter";
 import { AvatarController } from "./rig/AvatarController";
-import { DEFAULT_SETTINGS, type AppSettings } from "./types/settings";
+import { DEFAULT_SETTINGS, type AppSettings, type CharacterId } from "./types/settings";
 import {
   resolveLanguage,
   TRANSLATIONS,
@@ -44,11 +44,29 @@ async function bootstrap(): Promise<void> {
   );
   deskScene.scene.add(deskRig.root);
 
-  const currentAvatar: RiggedAvatar = await loadBuiltinCharacter();
+  let activeCharacterId: CharacterId = settings.characterId;
+  let characterLoadSeq = 0;
+  let currentAvatar: RiggedAvatar = await loadCharacterById(activeCharacterId);
   deskScene.scene.add(currentAvatar.root);
 
   const controller = new AvatarController(currentAvatar, deskRig, deskScene.scene);
   let previewMusicOn = false;
+
+  const swapCharacter = async (nextId: CharacterId) => {
+    const seq = ++characterLoadSeq;
+    activeCharacterId = nextId;
+    const loaded = await loadCharacterById(nextId);
+    if (seq !== characterLoadSeq) {
+      loaded.dispose();
+      return;
+    }
+    deskScene.scene.remove(currentAvatar.root);
+    currentAvatar.dispose();
+    currentAvatar = loaded;
+    deskScene.scene.add(currentAvatar.root);
+    controller.setAvatar(currentAvatar);
+    applyAllVisualSettings(settings);
+  };
 
   const applyLanguageUI = (s: AppSettings) => {
     const lang = resolveLanguage(s.language, systemLang);
@@ -99,6 +117,7 @@ async function bootstrap(): Promise<void> {
     const labelsChanged = next.showKeyLabels !== settings.showKeyLabels;
     const privacyChanged = next.privacyMode !== settings.privacyMode;
     const mirrorChanged = next.mirrorDesk !== settings.mirrorDesk;
+    const characterChanged = next.characterId !== activeCharacterId;
 
     settings = { ...DEFAULT_SETTINGS, ...next };
 
@@ -117,6 +136,10 @@ async function bootstrap(): Promise<void> {
     }
 
     applyAllVisualSettings(settings);
+
+    if (characterChanged) {
+      void swapCharacter(settings.characterId);
+    }
   };
 
   deskRig.setPrivacyMode(settings.privacyMode);
@@ -183,9 +206,11 @@ async function bootstrap(): Promise<void> {
     applySettings(next);
   });
 
-  // Expose preview hook for automated move verification in browser mode only
+  // Expose preview hooks for automated verification in browser mode only
   if (!isTauriEnv()) {
     (window as unknown as Record<string, unknown>).__kaController = controller;
+    (window as unknown as Record<string, unknown>).__kaApplySettings = (partial: Partial<AppSettings>) =>
+      applySettings({ ...settings, ...partial });
   }
 
   // Pointer interactions: head = pet, body/desk = drag window, right-click = settings
@@ -254,8 +279,10 @@ async function bootstrap(): Promise<void> {
       });
     }
 
-    const active = controller.stateMachine.isActiveRecently(2.5);
-    const minInterval = active ? 0 : 1000 / 24;
+    // Run at full native refresh rate whenever awake (typing, idle wandering, listening, petting);
+    // only step down to power-saving 24 FPS when truly sleeping.
+    const sleeping = controller.stateMachine.state === "SLEEPING";
+    const minInterval = sleeping ? 1000 / 24 : 0;
     if (nowMs - lastRenderMs < minInterval) {
       return;
     }

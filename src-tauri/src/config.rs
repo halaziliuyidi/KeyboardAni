@@ -11,6 +11,7 @@ pub struct AppSettings {
     pub scale: f64,
     pub opacity: f64,
     pub language: String,
+    pub character_id: String,
     pub always_on_top: bool,
     pub auto_start: bool,
     pub click_through_locked: bool,
@@ -51,6 +52,7 @@ impl Default for AppSettings {
             scale: 1.0,
             opacity: 1.0,
             language: "auto".to_string(),
+            character_id: "plush_buddy".to_string(),
             always_on_top: true,
             auto_start: false,
             click_through_locked: false,
@@ -120,6 +122,12 @@ impl AppSettings {
         sanitize_hex_color(&mut self.music_particle_color, "#4CE8FF");
         if !matches!(self.language.as_str(), "auto" | "zh" | "en") {
             self.language = "auto".to_string();
+        }
+        if !matches!(
+            self.character_id.as_str(),
+            "plush_buddy" | "plush_plug_cat" | "star_drifter"
+        ) {
+            self.character_id = "plush_buddy".to_string();
         }
         if !matches!(self.keyboard_layout.as_str(), "104" | "98" | "65") {
             self.keyboard_layout = "104".to_string();

@@ -4,6 +4,7 @@ import {
   DEFAULT_SETTINGS,
   type AppLanguage,
   type AppSettings,
+  type CharacterId,
   type ChromaKeyMode,
   type KeyboardLayoutId,
   type KeyboardThemeId,
@@ -40,6 +41,7 @@ const furPresetsEl = document.getElementById("fur-presets") as HTMLDivElement;
 const deskPresetsEl = document.getElementById("desk-presets") as HTMLDivElement;
 const idlePresetsEl = document.getElementById("idle-presets") as HTMLDivElement;
 
+const optCharacter = document.getElementById("opt-character") as HTMLSelectElement;
 const optFurTop = document.getElementById("opt-fur-top") as HTMLInputElement;
 const optFurBottom = document.getElementById("opt-fur-bottom") as HTMLInputElement;
 const optHeadphoneColor = document.getElementById("opt-headphone-color") as HTMLInputElement;
@@ -161,6 +163,7 @@ function syncUI(s: AppSettings): void {
   current = { ...DEFAULT_SETTINGS, ...s };
   applyTranslations(current.language);
 
+  optCharacter.value = current.characterId;
   optFurTop.value = current.furColorTop;
   optFurBottom.value = current.furColorBottom;
   optHeadphoneColor.value = current.headphoneColor;
@@ -282,6 +285,28 @@ async function init(): Promise<void> {
     }
   });
 
+  const CHAR_DEFAULT_FUR: Record<CharacterId, { top: string; bottom: string }> = {
+    plush_buddy: { top: DEFAULT_SETTINGS.furColorTop, bottom: DEFAULT_SETTINGS.furColorBottom },
+    plush_plug_cat: { top: "#FCFBF9", bottom: "#ECEAE6" },
+    star_drifter: { top: "#F3D9A6", bottom: "#7B8CA8" },
+  };
+
+  optCharacter.addEventListener("change", () => {
+    const nextChar = optCharacter.value as CharacterId;
+    const partial: Partial<AppSettings> = { characterId: nextChar };
+    // Auto-pair natural fur default when switching characters if user is still on any character's default fur
+    const curTop = current.furColorTop.toUpperCase();
+    const curBot = current.furColorBottom.toUpperCase();
+    const onAnyDefaultFur = Object.values(CHAR_DEFAULT_FUR).some(
+      (p) => p.top === curTop && p.bottom === curBot
+    );
+    if (onAnyDefaultFur && CHAR_DEFAULT_FUR[nextChar]) {
+      partial.furColorTop = CHAR_DEFAULT_FUR[nextChar].top;
+      partial.furColorBottom = CHAR_DEFAULT_FUR[nextChar].bottom;
+    }
+    void patch(partial);
+  });
+
   optFurTop.addEventListener("input", () => {
     void patch({ furColorTop: optFurTop.value.toUpperCase() });
   });
@@ -319,9 +344,10 @@ async function init(): Promise<void> {
   });
 
   btnResetColors.addEventListener("click", () => {
+    const furDef = CHAR_DEFAULT_FUR[current.characterId] ?? CHAR_DEFAULT_FUR.plush_buddy;
     void patch({
-      furColorTop: DEFAULT_SETTINGS.furColorTop,
-      furColorBottom: DEFAULT_SETTINGS.furColorBottom,
+      furColorTop: furDef.top,
+      furColorBottom: furDef.bottom,
       headphoneColor: DEFAULT_SETTINGS.headphoneColor,
       musicParticleColor: DEFAULT_SETTINGS.musicParticleColor,
       deskColor: DEFAULT_SETTINGS.deskColor,

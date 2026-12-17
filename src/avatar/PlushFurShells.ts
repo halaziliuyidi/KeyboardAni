@@ -12,7 +12,7 @@ let sharedFurTexture: THREE.DataTexture | null = null;
  * Generates a 512x512 seamless plush hair-strand height/taper map built from thousands of
  * elongated, organically combed directional hair fiber strokes on top of a solid dense undercoat.
  */
-function getFurStrandTexture(): THREE.DataTexture {
+export function getFurStrandTexture(): THREE.DataTexture {
   if (sharedFurTexture) return sharedFurTexture;
 
   const size = 512;
@@ -116,22 +116,43 @@ export function attachPlushFurShells(root: THREE.Object3D): FurShellHandle {
 
   root.updateWorldMatrix(true, true);
 
-  const candidates: THREE.SkinnedMesh[] = [];
+  const candidates: Array<{ mesh: THREE.SkinnedMesh; fixedColor: boolean }> = [];
   root.traverse((obj) => {
     const sm = obj as THREE.SkinnedMesh;
     if (!sm.isSkinnedMesh || !sm.skeleton) return;
     const mats = Array.isArray(sm.material) ? sm.material : [sm.material];
+    const isFixed = /plushfixed/i.test(sm.name);
     const isPlush =
-      /plush|fur/i.test(sm.name) &&
+      (isFixed || /plush|fur/i.test(sm.name)) &&
       mats.some((m) => m && /plush|fur/i.test(m.name));
     if (isPlush) {
-      candidates.push(sm);
+      candidates.push({ mesh: sm, fixedColor: isFixed });
     }
   });
 
+  // Compute unified world-space Y span across all dyeable plush meshes so multi-part models
+  // (e.g. PlushCat_Head + PlushCat_Body + PlushCat_TailCord) share ONE seamless vertical gradient!
+  const dyeWorldBox = new THREE.Box3();
+  for (const c of candidates) {
+    if (!c.fixedColor) {
+      dyeWorldBox.expandByObject(c.mesh);
+    }
+  }
+  const hasUnifiedSpan = !dyeWorldBox.isEmpty() && dyeWorldBox.max.y - dyeWorldBox.min.y > 0.01;
   const worldScale = new THREE.Vector3();
 
-  for (const baseMesh of candidates) {
+  // Capture each candidate's original material color BEFORE mutating shared material instances!
+  const originalColors = new Map<THREE.SkinnedMesh, THREE.Color>();
+  for (const { mesh } of candidates) {
+    const m = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as
+      | THREE.MeshStandardMaterial
+      | undefined;
+    if (m?.isMeshStandardMaterial) {
+      originalColors.set(mesh, m.color.clone());
+    }
+  }
+
+  for (const { mesh: baseMesh, fixedColor } of candidates) {
     const parent = baseMesh.parent;
     if (!parent) continue;
 
@@ -140,43 +161,73 @@ export function attachPlushFurShells(root: THREE.Object3D): FurShellHandle {
       0.0005,
       (Math.abs(worldScale.x) + Math.abs(worldScale.y) + Math.abs(worldScale.z)) / 3
     );
-    const localFurLength = FUR_WORLD_LENGTH / avgScale;
+    const furWorldLen = fixedColor ? FUR_WORLD_LENGTH * 0.58 : FUR_WORLD_LENGTH;
+    const localFurLength = furWorldLen / avgScale;
+    const hasFurMask = Boolean(baseMesh.geometry.attributes.color);
 
     baseMesh.geometry.computeBoundingBox();
     const bbox = baseMesh.geometry.boundingBox!;
     const invRot = new THREE.Matrix3().setFromMatrix4(baseMesh.matrixWorld).invert();
     const localUp = new THREE.Vector3(0, 1, 0).applyMatrix3(invRot).normalize();
 
-    const corners = [
-      new THREE.Vector3(bbox.min.x, bbox.min.y, bbox.min.z),
-      new THREE.Vector3(bbox.max.x, bbox.min.y, bbox.min.z),
-      new THREE.Vector3(bbox.min.x, bbox.max.y, bbox.min.z),
-      new THREE.Vector3(bbox.max.x, bbox.max.y, bbox.min.z),
-      new THREE.Vector3(bbox.min.x, bbox.min.y, bbox.max.z),
-      new THREE.Vector3(bbox.max.x, bbox.min.y, bbox.max.z),
-      new THREE.Vector3(bbox.min.x, bbox.max.y, bbox.max.z),
-      new THREE.Vector3(bbox.max.x, bbox.max.y, bbox.max.z),
-    ];
     let gradMin = Infinity;
     let gradMax = -Infinity;
-    for (const c of corners) {
-      const proj = c.dot(localUp);
-      if (proj < gradMin) gradMin = proj;
-      if (proj > gradMax) gradMax = proj;
+    if (!fixedColor && hasUnifiedSpan) {
+      // Convert unified world Y bounds into this mesh's local axis projection
+      const invMat = baseMesh.matrixWorld.clone().invert();
+      const pMin = new THREE.Vector3(0, dyeWorldBox.min.y, 0).applyMatrix4(invMat);
+      const pMax = new THREE.Vector3(0, dyeWorldBox.max.y, 0).applyMatrix4(invMat);
+      const projA = pMin.dot(localUp);
+      const projB = pMax.dot(localUp);
+      gradMin = Math.min(projA, projB);
+      gradMax = Math.max(projA, projB);
+    } else {
+      const corners = [
+        new THREE.Vector3(bbox.min.x, bbox.min.y, bbox.min.z),
+        new THREE.Vector3(bbox.max.x, bbox.min.y, bbox.min.z),
+        new THREE.Vector3(bbox.min.x, bbox.max.y, bbox.min.z),
+        new THREE.Vector3(bbox.max.x, bbox.max.y, bbox.min.z),
+        new THREE.Vector3(bbox.min.x, bbox.min.y, bbox.max.z),
+        new THREE.Vector3(bbox.max.x, bbox.min.y, bbox.max.z),
+        new THREE.Vector3(bbox.min.x, bbox.max.y, bbox.max.z),
+        new THREE.Vector3(bbox.max.x, bbox.max.y, bbox.max.z),
+      ];
+      for (const c of corners) {
+        const proj = c.dot(localUp);
+        if (proj < gradMin) gradMin = proj;
+        if (proj > gradMax) gradMax = proj;
+      }
     }
     const gradSpan = Math.max(0.001, gradMax - gradMin);
 
-    const baseMat = (
+    const srcMat = (
       Array.isArray(baseMesh.material) ? baseMesh.material[0] : baseMesh.material
     ) as THREE.MeshStandardMaterial;
-    if (!baseMat || !baseMat.isMeshStandardMaterial) continue;
+    if (!srcMat || !srcMat.isMeshStandardMaterial) continue;
+
+    // Clone baseMat per mesh so meshes sharing a material (e.g. stripes + tail plug) never overwrite each other!
+    const baseMat = srcMat.clone();
+    baseMat.vertexColors = false;
+    if (Array.isArray(baseMesh.material)) {
+      baseMesh.material[0] = baseMat;
+    } else {
+      baseMesh.material = baseMat;
+    }
+    createdMaterials.push(baseMat);
+
+    // For fixed-color plush parts (purple stripes/plug, pink inner ears), preserve their own rich color!
+    const savedCol = originalColors.get(baseMesh) ?? new THREE.Color(0xffffff);
+    const meshTopUniform = fixedColor ? { value: savedCol.clone() } : colorTopUniform;
+    const meshBottomUniform = fixedColor
+      ? { value: savedCol.clone().multiplyScalar(0.84) }
+      : colorBottomUniform;
 
     // Deep warm root undercoat creates unmistakable strand depth between hairs!
     baseMat.color.setHex(0xffffff);
     baseMat.roughness = 0.96;
     baseMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uFurColorTop = colorTopUniform;
-      shader.uniforms.uFurColorBottom = colorBottomUniform;
+      shader.uniforms.uFurColorTop = meshTopUniform;
+      shader.uniforms.uFurColorBottom = meshBottomUniform;
       shader.uniforms.uGradAxis = { value: localUp };
       shader.uniforms.uGradMin = { value: gradMin };
       shader.uniforms.uGradSpan = { value: gradSpan };
@@ -209,10 +260,10 @@ export function attachPlushFurShells(root: THREE.Object3D): FurShellHandle {
           `#include <map_fragment>
           float baseLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
           vec3 gradCol = mix(uFurColorBottom, uFurColorTop, smoothstep(0.10, 0.92, vFurGradT));
-          diffuseColor.rgb = gradCol * mix(0.68, 0.88, clamp(baseLum, 0.0, 1.0)) * 0.72;`
+          diffuseColor.rgb = gradCol * mix(0.68, 0.88, clamp(baseLum, 0.0, 1.0)) * 0.78;`
         );
     };
-    baseMat.customProgramCacheKey = () => "plush_fur_base_strands_v4";
+    baseMat.customProgramCacheKey = () => `plush_fur_base_strands_v5_${fixedColor ? "fix" : "dye"}`;
     baseMat.needsUpdate = true;
 
     for (let layer = 1; layer <= FUR_SHELL_COUNT; layer++) {
@@ -220,6 +271,7 @@ export function attachPlushFurShells(root: THREE.Object3D): FurShellHandle {
       const shellMat = baseMat.clone();
       shellMat.name = `${baseMat.name}_FurShell_${layer}`;
       shellMat.color.setHex(0xffffff);
+      shellMat.vertexColors = false;
       shellMat.roughness = 0.86;
       shellMat.metalness = 0.0;
       shellMat.side = THREE.FrontSide;
@@ -230,16 +282,21 @@ export function attachPlushFurShells(root: THREE.Object3D): FurShellHandle {
         shader.uniforms.uShellRatio = { value: shellRatio };
         shader.uniforms.uFurLength = { value: localFurLength };
         shader.uniforms.uFurTiling = { value: FUR_UV_TILING };
-        shader.uniforms.uFurColorTop = colorTopUniform;
-        shader.uniforms.uFurColorBottom = colorBottomUniform;
+        shader.uniforms.uFurColorTop = meshTopUniform;
+        shader.uniforms.uFurColorBottom = meshBottomUniform;
         shader.uniforms.uGradAxis = { value: localUp };
         shader.uniforms.uGradMin = { value: gradMin };
         shader.uniforms.uGradSpan = { value: gradSpan };
+
+        const maskAttrDecl = hasFurMask ? "attribute vec4 color;\n            varying float vFurMask;" : "varying float vFurMask;";
+        const maskAssign = hasFurMask ? "vFurMask = color.r;" : "vFurMask = 1.0;";
+        const maskMul = hasFurMask ? "clamp(color.r, 0.0, 1.0)" : "1.0";
 
         shader.vertexShader = shader.vertexShader
           .replace(
             "#include <common>",
             `#include <common>
+            ${maskAttrDecl}
             uniform float uShellRatio;
             uniform float uFurLength;
             uniform float uFurTiling;
@@ -254,6 +311,7 @@ export function attachPlushFurShells(root: THREE.Object3D): FurShellHandle {
           .replace(
             "#include <begin_vertex>",
             `#include <begin_vertex>
+            ${maskAssign}
             vFurGradT = clamp((dot(position, uGradAxis) - uGradMin) / uGradSpan, 0.0, 1.0);`
           )
           .replace(
@@ -267,7 +325,7 @@ export function attachPlushFurShells(root: THREE.Object3D): FurShellHandle {
               -0.28 * curlSq,
               cos(position.x * 16.0) * 0.08 * curlSq
             );
-            transformed += (furN + furCurl) * (uShellRatio * uFurLength);
+            transformed += (furN + furCurl) * (uShellRatio * uFurLength * ${maskMul});
             vFurUv = uv * uFurTiling;`
           )
           .replace(
@@ -287,6 +345,7 @@ export function attachPlushFurShells(root: THREE.Object3D): FurShellHandle {
             uniform vec3 uFurColorTop;
             uniform vec3 uFurColorBottom;
             varying vec2 vFurUv;
+            varying float vFurMask;
             varying float vFurGradT;
             varying vec3 vFurWorldNormal;
             varying vec3 vFurViewDir;`
@@ -294,10 +353,13 @@ export function attachPlushFurShells(root: THREE.Object3D): FurShellHandle {
           .replace(
             "#include <map_fragment>",
             `#include <map_fragment>
+            if (vFurMask < 0.08 && uShellRatio > 0.12) {
+              discard;
+            }
             // Slightly curve UV across shell height so strands visibly comb and curl!
             vec2 combedUv = vFurUv + vec2(sin(vFurUv.y * 1.4) * 0.025, -0.045) * (uShellRatio * uShellRatio);
             vec4 furData = texture2D(uFurMap, combedUv);
-            float strandH = furData.r;
+            float strandH = furData.r * clamp(vFurMask + 0.15, 0.0, 1.0);
             float strandTaper = furData.b;
 
             float hThresh = uShellRatio * 0.96;
@@ -322,7 +384,8 @@ export function attachPlushFurShells(root: THREE.Object3D): FurShellHandle {
           );
       };
 
-      shellMat.customProgramCacheKey = () => `plush_fur_shell_strands_v4_${layer}`;
+      shellMat.customProgramCacheKey = () =>
+        `plush_fur_shell_strands_v5_${fixedColor ? "fix" : "dye"}_${hasFurMask ? "m" : "n"}_${layer}`;
       createdMaterials.push(shellMat);
 
       const shellMesh = new THREE.SkinnedMesh(baseMesh.geometry, shellMat);

@@ -31,14 +31,31 @@
         <div class="tab-panel active" data-panel="appearance">
           <section class="card">
             <div class="card-head">
-              <h2 data-i18n="secFurTitle">Fur Gradient &amp; Avatar</h2>
+              <h2 data-i18n="secFurTitle">Character &amp; Fur Gradient</h2>
               <button id="btn-reset-colors" class="btn-link" type="button" data-i18n="btnResetColors">Reset Colors</button>
+            </div>
+
+            <div class="field-row">
+              <label for="opt-character" data-i18n="lblCharacter">Desktop Sprite Character</label>
+              <select id="opt-character">
+                <option value="plush_buddy" data-i18n="charPlushBuddy">Plush Music Buddy (Default)</option>
+                <option value="plush_plug_cat" data-i18n="charPlugCat">Plug Plush Cat</option>
+                <option value="star_drifter" data-i18n="charStarDrifter">Fallen Star Drifter (Tentacles)</option>
+              </select>
             </div>
 
             <div class="preset-row" id="fur-presets">
               <button type="button" class="swatch-btn" data-top="#F8F0E3" data-bottom="#E4C09B">
                 <span class="swatch-dot" style="background: linear-gradient(180deg, #F8F0E3, #E4C09B)"></span>
                 <span data-i18n="presetFurCream">Cream Caramel</span>
+              </button>
+              <button type="button" class="swatch-btn" data-top="#FCFBF9" data-bottom="#ECEAE6">
+                <span class="swatch-dot" style="background: linear-gradient(180deg, #FCFBF9, #ECEAE6)"></span>
+                <span data-i18n="presetFurSnow">Snow White</span>
+              </button>
+              <button type="button" class="swatch-btn" data-top="#F3D9A6" data-bottom="#7B8CA8">
+                <span class="swatch-dot" style="background: linear-gradient(180deg, #F3D9A6, #7B8CA8)"></span>
+                <span data-i18n="presetFurStarlight">Starlight Cream</span>
               </button>
               <button type="button" class="swatch-btn" data-top="#FFF2F6" data-bottom="#F7AFC5">
                 <span class="swatch-dot" style="background: linear-gradient(180deg, #FFF2F6, #F7AFC5)"></span>

@@ -3,9 +3,32 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { adaptExternalModel, type RiggedAvatar } from "./SkeletonAdapter";
 import { createProceduralDummyAvatar } from "./ProceduralDummy";
+import { createFloatingStarSpriteAvatar } from "./FloatingStarSprite";
+import type { CharacterId } from "../types/settings";
 
 export const BUILTIN_CHARACTER_URL = "/models/plush_music_buddy.fbx";
 export const BUILTIN_CHARACTER_NAME = "毛绒音乐小人 (Blender FBX)";
+
+export const CHARACTER_CATALOG: Record<
+  CharacterId,
+  { url: string; fileName: string; displayName: string }
+> = {
+  plush_buddy: {
+    url: "/models/plush_music_buddy.fbx",
+    fileName: "plush_music_buddy.fbx",
+    displayName: "毛绒音乐小人 (Blender FBX)",
+  },
+  plush_plug_cat: {
+    url: "/models/plush_plug_cat.glb",
+    fileName: "plush_plug_cat.glb",
+    displayName: "插头小猫 (Blender GLB)",
+  },
+  star_drifter: {
+    url: "",
+    fileName: "star_drifter.procedural",
+    displayName: "浮空星灵（毛绒触手）",
+  },
+};
 
 function extractFileName(path: string): string {
   const parts = path.split(/[\\/]/);
@@ -93,18 +116,26 @@ export async function loadCharacterFromBuffer(
   throw new Error(`不支持的模型格式: .${ext}（请使用 .fbx / .glb / .gltf）`);
 }
 
-export async function loadBuiltinCharacter(): Promise<RiggedAvatar> {
+export async function loadCharacterById(id: CharacterId): Promise<RiggedAvatar> {
+  if (id === "star_drifter") {
+    return createFloatingStarSpriteAvatar();
+  }
+  const entry = CHARACTER_CATALOG[id] ?? CHARACTER_CATALOG.plush_buddy;
   try {
-    const res = await fetch(BUILTIN_CHARACTER_URL);
+    const res = await fetch(entry.url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const buffer = await res.arrayBuffer();
-    const avatar = await loadCharacterFromBuffer(buffer, "plush_music_buddy.fbx");
-    avatar.name = BUILTIN_CHARACTER_NAME;
+    const avatar = await loadCharacterFromBuffer(buffer, entry.fileName);
+    avatar.name = entry.displayName;
     return avatar;
   } catch (err) {
-    console.warn("Falling back to procedural dummy avatar:", err);
+    console.warn(`Failed to load character '${id}', falling back to procedural dummy:`, err);
     return createProceduralDummyAvatar();
   }
+}
+
+export async function loadBuiltinCharacter(): Promise<RiggedAvatar> {
+  return loadCharacterById("plush_buddy");
 }
 
 export function createDefaultAvatar(): RiggedAvatar {

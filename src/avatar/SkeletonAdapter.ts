@@ -23,6 +23,43 @@ export interface ExpressionDriver {
   setMusicLevel?(level: number, bass: number): void;
 }
 
+export interface ProceduralLimbState {
+  target: THREE.Vector3;
+  strike: number;
+  activity: number;
+}
+
+export interface ProceduralAvatarContext {
+  state: "IDLE" | "TYPING" | "MOUSING" | "LISTENING" | "PETTING" | "SLEEPING";
+  leftTarget: THREE.Vector3;
+  rightTarget: THREE.Vector3;
+  leftStrike: number;
+  rightStrike: number;
+  leftActivity: number;
+  rightActivity: number;
+  /** Evenly partitioned 3-zone keyboard limbs (0=left, 1=center, 2=right) for 4-tentacle avatars */
+  keyboardZones: [ProceduralLimbState, ProceduralLimbState, ProceduralLimbState];
+  /** Dedicated mouse limb target (for multi-tentacle avatars like FloatingStarSprite) */
+  mouseTarget: THREE.Vector3;
+  mouseStrike: number;
+  mouseActive: boolean;
+  mouseSide: "screenLeft" | "screenRight";
+  musicActive: boolean;
+  musicLevel: number;
+  musicBass: number;
+  musicBeatPhase: number;
+  musicSwayEnv: number;
+  musicGroove: number;
+  typingEnergy: number;
+  typingSpeedNorm: number;
+  gazeX: number;
+  gazeY: number;
+  torsoShiftX: number;
+  torsoYaw: number;
+  torsoLean: number;
+  listeningBlend: number;
+}
+
 export interface RiggedAvatar {
   name: string;
   source: "dummy" | "fbx" | "glb";
@@ -40,10 +77,17 @@ export interface RiggedAvatar {
   screenLeftArm: ArmChainRig | null;
   /** Arm physically positioned on screen-right (+X) when facing camera (+Z) */
   screenRightArm: ArmChainRig | null;
+  /** Optional animated tail bone chain (sorted base -> tip) */
+  tailBones: Array<{ bone: THREE.Object3D; restQuat: THREE.Quaternion }>;
+  /** Optional animated ear bones sorted by screen side (-X = screenLeft, +X = screenRight) */
+  screenLeftEar: { bone: THREE.Object3D; restQuat: THREE.Quaternion } | null;
+  screenRightEar: { bone: THREE.Object3D; restQuat: THREE.Quaternion } | null;
   /** Ear anchor offset in head-local space (+X = right ear, -X = left ear) */
   earOffsetLocal: THREE.Vector3;
   /** Extra vertical clearance for thick/plush paws above keycaps & mouse */
   pawClearanceY: number;
+  /** Maximum soft-IK stretch ratio (adapts higher for stubby-armed mascots) */
+  maxIkStretch: number;
   /** Torso collision radii in world space (unscaled) for anti-clipping IK */
   torsoRadiusX: number;
   torsoRadiusZ: number;
@@ -61,6 +105,14 @@ export interface RiggedAvatar {
   setFurGradient?(topHex: string, bottomHex: string): void;
   setHeadphoneColor?(hex: string): void;
   setHeadphonesVisible?(visible: boolean): void;
+  /** True when avatar has a dedicated limb for the mouse so keyboard limbs never switch to mouse */
+  dedicatedMouseLimb?: boolean;
+  /** Number of keyboard operating zones (2 for standard two-handed avatars, 3 for 4-tentacle sprite) */
+  keyboardZoneCount?: 2 | 3;
+  /** True when avatar expresses music rhythm via limbs/tentacles instead of left-right head rocking */
+  customMusicMotion?: boolean;
+  /** Optional per-frame hook for procedural/soft-body avatars (e.g. Floating Star Sprite tentacles & hover) */
+  updateProcedural?(dt: number, ctx: ProceduralAvatarContext): void;
   matchedBones: string[];
   dispose(): void;
 }
@@ -407,13 +459,51 @@ export function adaptExternalModel(
     else screenRightArm = chainB;
   }
 
+  // Collect optional tail chain (tail_01..tail_04) sorted base -> tip
+  const tailBones = nodes
+    .filter((n) => (n as THREE.Bone).isBone && /tail/i.test(n.name))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((bone) => ({ bone, restQuat: bone.quaternion.clone() }));
+
+  // Collect optional animated ear bones (earL / earR) sorted by screen-space X (-X = screenLeft, +X = screenRight)
+  const earCandidates = nodes.filter(
+    (n) => (n as THREE.Bone).isBone && /(?:^|[_.\-])ear(?:[_.\-]?[lr]|\d|$)/i.test(n.name)
+  );
+  let screenLeftEar: { bone: THREE.Object3D; restQuat: THREE.Quaternion } | null = null;
+  let screenRightEar: { bone: THREE.Object3D; restQuat: THREE.Quaternion } | null = null;
+  if (earCandidates.length >= 2) {
+    const posA = new THREE.Vector3();
+    const posB = new THREE.Vector3();
+    earCandidates[0].getWorldPosition(posA);
+    earCandidates[1].getWorldPosition(posB);
+    const [leftB, rightB] =
+      posA.x <= posB.x
+        ? [earCandidates[0], earCandidates[1]]
+        : [earCandidates[1], earCandidates[0]];
+    screenLeftEar = { bone: leftB, restQuat: leftB.quaternion.clone() };
+    screenRightEar = { bone: rightB, restQuat: rightB.quaternion.clone() };
+    track("ear_screenL", leftB);
+    track("ear_screenR", rightB);
+  }
+
+  // Adapt soft-IK stretch ceiling gracefully for cute stubby-armed mascots (e.g. Plug Cat)
+  const finalArmReach = chainA
+    ? chainA.upperLength + chainA.lowerLength
+    : chainB
+      ? chainB.upperLength + chainB.lowerLength
+      : 0.6;
+  const maxIkStretch =
+    finalArmReach < 0.55
+      ? THREE.MathUtils.clamp(0.88 / Math.max(0.25, finalArmReach), 1.46, 2.25)
+      : 1.46;
+
   // 5. Tag meshes for head petting vs body dragging raycasts
   const headY = head ? new THREE.Vector3().setFromMatrixPosition(head.matrixWorld).y - 0.06 : 0.62;
   modelObject.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     const isHeadMesh =
-      /head|hair|face|eye|ear/i.test(mesh.name) ||
+      /head|hair|face|eye|ear|nose|mouth|tongue/i.test(mesh.name) ||
       (head !== null && mesh.parent === head);
     mesh.userData.hitZone = isHeadMesh ? "head" : "body";
     mesh.userData.headThresholdY = headY;
@@ -513,8 +603,12 @@ export function adaptExternalModel(
     restHeadQuat: head ? head.quaternion.clone() : new THREE.Quaternion(),
     screenLeftArm,
     screenRightArm,
+    tailBones,
+    screenLeftEar,
+    screenRightEar,
     earOffsetLocal,
     pawClearanceY: 0.036,
+    maxIkStretch,
     torsoRadiusX,
     torsoRadiusZ,
     torsoCenterOffsetZ,

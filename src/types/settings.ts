@@ -4,12 +4,14 @@ export type KeyboardLayoutId = "104" | "98" | "65";
 export type KeyboardThemeId = "retro" | "minimal" | "cyber" | "sakura";
 export type MusicEffectStyle = "back_halo" | "ear_waves" | "body_notes";
 export type ChromaKeyMode = "none" | "green" | "blue" | "magenta";
+export type CharacterId = "plush_buddy" | "plush_plug_cat" | "star_drifter";
 export type { AppLanguage };
 
 export interface AppSettings {
   scale: number;
   opacity: number;
   language: AppLanguage;
+  characterId: CharacterId;
   alwaysOnTop: boolean;
   autoStart: boolean;
   clickThroughLocked: boolean;
@@ -57,6 +59,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scale: 1.0,
   opacity: 1.0,
   language: "auto",
+  characterId: "plush_buddy",
   alwaysOnTop: true,
   autoStart: false,
   clickThroughLocked: false,

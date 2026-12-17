@@ -39,8 +39,14 @@ export interface TranslationBundle {
   tabHelp: string;
   // Tab 1: Appearance
   secFurTitle: string;
+  lblCharacter: string;
+  charPlushBuddy: string;
+  charPlugCat: string;
+  charStarDrifter: string;
   btnResetColors: string;
   presetFurCream: string;
+  presetFurSnow: string;
+  presetFurStarlight: string;
   presetFurSakura: string;
   presetFurMint: string;
   presetFurTaro: string;
@@ -147,9 +153,15 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationBundle> = {
     tabInput: "键鼠交互",
     tabSystem: "窗口系统",
     tabHelp: "帮助",
-    secFurTitle: "毛发渐变与角色",
+    secFurTitle: "角色与毛发渐变",
+    lblCharacter: "桌面精灵角色",
+    charPlushBuddy: "毛绒音乐小人（默认）",
+    charPlugCat: "插头小猫（毛绒款）",
+    charStarDrifter: "浮空星灵（毛绒触手）",
     btnResetColors: "恢复默认配色",
     presetFurCream: "奶白焦糖",
+    presetFurSnow: "纯雪绒白",
+    presetFurStarlight: "星光奶油",
     presetFurSakura: "樱花粉白",
     presetFurMint: "薄荷奶绿",
     presetFurTaro: "香芋淡紫",
@@ -250,9 +262,15 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationBundle> = {
     tabInput: "Input",
     tabSystem: "System",
     tabHelp: "Help",
-    secFurTitle: "Fur Gradient & Avatar",
+    secFurTitle: "Character & Fur Gradient",
+    lblCharacter: "Desktop Sprite Character",
+    charPlushBuddy: "Plush Music Buddy (Default)",
+    charPlugCat: "Plug Plush Cat",
+    charStarDrifter: "Fallen Star Drifter (Tentacles)",
     btnResetColors: "Reset Colors",
     presetFurCream: "Cream Caramel",
+    presetFurSnow: "Snow White",
+    presetFurStarlight: "Starlight Cream",
     presetFurSakura: "Sakura Blush",
     presetFurMint: "Mint Milk",
     presetFurTaro: "Taro Lavender",

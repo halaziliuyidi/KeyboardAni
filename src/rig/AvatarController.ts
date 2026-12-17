@@ -58,6 +58,14 @@ export class AvatarController {
   // Hand strike tracking by screen side (-X = screenLeft, +X = screenRight)
   private screenLeftHand: HandStrikeState;
   private screenRightHand: HandStrikeState;
+  // 3 evenly divided keyboard zone hands (0=left, 1=center, 2=right) for 4-tentacle avatars
+  private keyboardZoneHands: [HandStrikeState, HandStrikeState, HandStrikeState];
+  private pressedKeyZone = new Map<string, 0 | 1 | 2>();
+  private privacyZoneIndex: 0 | 1 | 2 = 0;
+  private mouseLimbStrikeTimer = 0;
+  private readonly mouseLimbStrikeDuration = 0.11;
+  private smoothMouseLimbPos = new THREE.Vector3();
+  private mouseLimbInitialized = false;
 
   // Calibration offsets & smooth ergonomic reach assist (shift/yaw/lean)
   private offsetY = 0;
@@ -67,6 +75,27 @@ export class AvatarController {
   private smoothTorsoShiftX = 0;
   private smoothTorsoYaw = 0;
   private smoothTorsoLean = 0;
+
+  // Smooth spring-damper + phase-integrated S-wave tail animation (lively & zero jitter!)
+  private prevTorsoShiftX = 0;
+  private prevTorsoYaw = 0;
+  private tailWavePhase = 0;
+  private smoothTailRate = 1.65;
+  private smoothTailAmp = 0.085;
+  private tailInertiaPos = 0;
+  private tailInertiaVel = 0;
+  private tailPitchPos = 0;
+  private tailPitchVel = 0;
+
+  // Expressive cat-ear animation state (twitches, per-hand key bounces, music groove, petting fold, sleep droop)
+  private earTwitchCooldown = 2.0;
+  private earTwitchProgress = -1;
+  private earTwitchSide: "left" | "right" = "right";
+  private earTapImpulseL = 0;
+  private earTapImpulseR = 0;
+  private smoothEarPet = 0;
+  private smoothEarSleep = 0;
+  private smoothEarAlert = 0;
 
   // Reusable scratch objects
   private readonly poleLeft = new THREE.Vector3();
@@ -86,26 +115,24 @@ export class AvatarController {
     const homeL = desk.getHomeHandWorldPosition("screenLeft");
     const homeR = desk.getHomeHandWorldPosition("screenRight");
 
-    this.screenLeftHand = {
-      currentPos: homeL.clone(),
-      targetPos: homeL.clone(),
+    const makeHandState = (pos: THREE.Vector3): HandStrikeState => ({
+      currentPos: pos.clone(),
+      targetPos: pos.clone(),
       strikeTimer: 0,
       strikeDuration: 0.14,
       activeHold: false,
       lastKeyAt: -10,
       typingActivity: 0,
       recentPresses: [],
-    };
-    this.screenRightHand = {
-      currentPos: homeR.clone(),
-      targetPos: homeR.clone(),
-      strikeTimer: 0,
-      strikeDuration: 0.14,
-      activeHold: false,
-      lastKeyAt: -10,
-      typingActivity: 0,
-      recentPresses: [],
-    };
+    });
+
+    this.screenLeftHand = makeHandState(homeL);
+    this.screenRightHand = makeHandState(homeR);
+    this.keyboardZoneHands = [
+      makeHandState(desk.getKeyboardZoneHomePosition(0)),
+      makeHandState(desk.getKeyboardZoneHomePosition(1)),
+      makeHandState(desk.getKeyboardZoneHomePosition(2)),
+    ];
 
     this.musicEarEffect.attachToAvatar(avatar);
 
@@ -150,8 +177,45 @@ export class AvatarController {
 
   public setAvatar(next: RiggedAvatar): void {
     this.avatar = next;
+    this.listenTargetsInitialized = false;
+    this.mouseLimbInitialized = false;
+    this.mouseLimbStrikeTimer = 0;
+    this.smoothTorsoShiftX = 0;
+    this.smoothTorsoYaw = 0;
+    this.smoothTorsoLean = 0;
+    this.prevTorsoShiftX = 0;
+    this.prevTorsoYaw = 0;
+    this.tailWavePhase = 0;
+    this.smoothTailRate = 1.65;
+    this.smoothTailAmp = 0.085;
+    this.tailInertiaPos = 0;
+    this.tailInertiaVel = 0;
+    this.tailPitchPos = 0;
+    this.tailPitchVel = 0;
+    this.earTwitchProgress = -1;
+    this.earTapImpulseL = 0;
+    this.earTapImpulseR = 0;
+    this.smoothEarPet = 0;
+    this.smoothEarSleep = 0;
+    this.smoothEarAlert = 0;
     this.applyCalibration();
     this.musicEarEffect.attachToAvatar(next);
+
+    const homeL = this.desk.getHomeHandWorldPosition("screenLeft");
+    const homeR = this.desk.getHomeHandWorldPosition("screenRight");
+    homeL.y += next.pawClearanceY;
+    homeR.y += next.pawClearanceY;
+    this.screenLeftHand.currentPos.copy(homeL);
+    this.screenLeftHand.targetPos.copy(homeL);
+    this.screenRightHand.currentPos.copy(homeR);
+    this.screenRightHand.targetPos.copy(homeR);
+    for (let z = 0; z < 3; z++) {
+      const zp = this.desk.getKeyboardZoneHomePosition(z as 0 | 1 | 2);
+      zp.y += next.pawClearanceY;
+      this.keyboardZoneHands[z].currentPos.copy(zp);
+      this.keyboardZoneHands[z].targetPos.copy(zp);
+    }
+    this.pressedKeyZone.clear();
   }
 
   public getAvatar(): RiggedAvatar {
@@ -265,6 +329,11 @@ export class AvatarController {
       const assigned = this.pressedKeySide.get(code) ?? this.desk.getKeyScreenSide(code);
       this.pressedKeySide.delete(code);
       this.getHandState(assigned).activeHold = false;
+      const zIdx = this.pressedKeyZone.get(code);
+      if (zIdx !== undefined) {
+        this.pressedKeyZone.delete(code);
+        this.keyboardZoneHands[zIdx].activeHold = false;
+      }
       return;
     }
 
@@ -290,12 +359,13 @@ export class AvatarController {
     const mouseSide = this.desk.getMouseScreenSide();
     const keyboardOnlySide: ScreenSide = mouseSide === "screenLeft" ? "screenRight" : "screenLeft";
     const mouseLocked = this.stateMachine.isMouseHandLocked();
+    const hasDedicatedMouse = Boolean(this.avatar.dedicatedMouseLimb);
 
     let side: ScreenSide;
     let targetPos: THREE.Vector3;
 
-    if (mouseLocked) {
-      // STRICT RULE: While mouse is moving/active, mouse hand stays on mouse and ONLY the other hand operates the keyboard!
+    if (mouseLocked && !hasDedicatedMouse) {
+      // STRICT RULE (2-handed avatars): While mouse is moving/active, mouse hand stays on mouse and ONLY the other hand operates the keyboard!
       side = keyboardOnlySide;
       if (this.privacyMode) {
         targetPos = this.desk.getHomeHandWorldPosition(side);
@@ -335,6 +405,42 @@ export class AvatarController {
     while (handState.recentPresses.length > 0 && this.elapsed - handState.recentPresses[0] > 1.4) {
       handState.recentPresses.shift();
     }
+    // Playful per-side ear bounce impulse on every keystroke!
+    if (side === "screenLeft") {
+      this.earTapImpulseL = Math.min(1.0, this.earTapImpulseL + 0.65);
+    } else {
+      this.earTapImpulseR = Math.min(1.0, this.earTapImpulseR + 0.65);
+    }
+
+    // Also drive the evenly-partitioned 3-zone keyboard limbs (for 4-tentacle avatars)
+    if (this.avatar.keyboardZoneCount === 3) {
+      let zoneIdx: 0 | 1 | 2;
+      let zTarget: THREE.Vector3;
+      if (this.privacyMode) {
+        zoneIdx = this.privacyZoneIndex;
+        this.privacyZoneIndex = ((this.privacyZoneIndex + 1) % 3) as 0 | 1 | 2;
+        zTarget = this.desk.getKeyboardZoneHomePosition(zoneIdx);
+        zTarget.x += (Math.random() - 0.5) * 0.08;
+        zTarget.z += (Math.random() - 0.5) * 0.04;
+      } else {
+        zoneIdx = this.desk.getKeyThirdZone(code);
+        zTarget =
+          this.desk.getKeyWorldPosition(code) ?? this.desk.getKeyboardZoneHomePosition(zoneIdx);
+      }
+      this.pressedKeyZone.set(code, zoneIdx);
+      const zHand = this.keyboardZoneHands[zoneIdx];
+      zTarget.y += this.avatar.pawClearanceY;
+      zHand.targetPos.copy(zTarget);
+      zHand.strikeDuration = strikeDur;
+      zHand.strikeTimer = strikeDur;
+      zHand.activeHold = true;
+      zHand.lastKeyAt = this.elapsed;
+      zHand.typingActivity = 1.0;
+      zHand.recentPresses.push(this.elapsed);
+      while (zHand.recentPresses.length > 0 && this.elapsed - zHand.recentPresses[0] > 1.4) {
+        zHand.recentPresses.shift();
+      }
+    }
   }
 
   public onMouseMove(dx: number, dy: number, nx: number, ny: number, wheel: number): void {
@@ -348,10 +454,18 @@ export class AvatarController {
     this.desk.setMouseButton(button, pressed);
     this.stateMachine.onMouseButton(button, pressed);
     if (pressed) {
-      const mouseSide = this.desk.getMouseScreenSide();
-      const hand = this.getHandState(mouseSide);
-      hand.strikeDuration = 0.09;
-      hand.strikeTimer = 0.09;
+      this.mouseLimbStrikeTimer = this.mouseLimbStrikeDuration;
+      if (!this.avatar.dedicatedMouseLimb) {
+        const mouseSide = this.desk.getMouseScreenSide();
+        const hand = this.getHandState(mouseSide);
+        hand.strikeDuration = 0.09;
+        hand.strikeTimer = 0.09;
+        if (mouseSide === "screenLeft") {
+          this.earTapImpulseL = Math.min(1.0, this.earTapImpulseL + 0.55);
+        } else {
+          this.earTapImpulseR = Math.min(1.0, this.earTapImpulseR + 0.55);
+        }
+      }
     }
   }
 
@@ -388,7 +502,13 @@ export class AvatarController {
     const swingAngularVel = Math.min(34.0, 5.2 + this.smoothTypingKps * 2.55);
     this.typingSwingPhase += dt * swingAngularVel;
 
-    for (const hand of [this.screenLeftHand, this.screenRightHand]) {
+    for (const hand of [
+      this.screenLeftHand,
+      this.screenRightHand,
+      this.keyboardZoneHands[0],
+      this.keyboardZoneHands[1],
+      this.keyboardZoneHands[2],
+    ]) {
       while (hand.recentPresses.length > 0 && this.elapsed - hand.recentPresses[0] > 1.4) {
         hand.recentPresses.shift();
       }
@@ -507,8 +627,8 @@ export class AvatarController {
     let targetGazeY = this.cursorNY;
 
     if (state === "LISTENING") {
-      // Smooth gentle horizontal sway while enjoying music (no jerky vertical bobbing)
-      targetGazeX = swayWave * 0.28;
+      // Smooth gentle horizontal sway while enjoying music (customMusicMotion sprites stay serene & express rhythm via tentacles!)
+      targetGazeX = this.avatar.customMusicMotion ? Math.sin(this.elapsed * 0.45) * 0.16 : swayWave * 0.28;
       targetGazeY = -0.14;
     } else if (state === "IDLE") {
       targetGazeX = Math.sin(this.elapsed * 0.55) * 0.35;
@@ -570,10 +690,11 @@ export class AvatarController {
       if (this.preventHeadLookDown) {
         headPitch = Math.min(-this.smoothTorsoLean * 0.65, headPitch);
       }
+      const headMusicRoll = this.avatar.customMusicMotion ? 0 : musicGroove * 1.02;
       this.tempEuler.set(
         headPitch,
         this.smoothGazeX * 0.32 - this.smoothTorsoYaw * 0.35,
-        THREE.MathUtils.clamp(petTilt + musicGroove * 1.02 + sleepSideTilt, -0.44, 0.44)
+        THREE.MathUtils.clamp(petTilt + headMusicRoll + sleepSideTilt, -0.44, 0.44)
       );
       this.tempQuat.setFromEuler(this.tempEuler);
       this.avatar.head.quaternion.copy(this.avatar.restHeadQuat).multiply(this.tempQuat);
@@ -599,14 +720,16 @@ export class AvatarController {
     const mouseGrip = this.desk.getMouseGripWorldPosition();
     mouseGrip.y += pawClear * 0.65;
 
+    const hasDedicatedMouse = Boolean(this.avatar.dedicatedMouseLimb);
+
     const updateHandTarget = (side: ScreenSide, homePos: THREE.Vector3) => {
       const hand = this.getHandState(side);
-      if (side === mouseSide && mouseLocked) {
+      if (!hasDedicatedMouse && side === mouseSide && mouseLocked) {
         hand.targetPos.copy(mouseGrip);
         return;
       }
       if (this.elapsed - hand.lastKeyAt > 1.35) {
-        if (side === mouseSide) {
+        if (!hasDedicatedMouse && side === mouseSide) {
           hand.targetPos.copy(mouseGrip);
         } else {
           hand.targetPos.copy(homePos);
@@ -622,10 +745,42 @@ export class AvatarController {
 
     // Interpolate desk hand positions (responsiveness & rhythmic swing scale with live typing speed!)
     const handLerp = 1 - Math.exp(-(24 + this.typingSpeedNorm * 22) * dt);
-    const leftIsMouseGrip = mouseSide === "screenLeft" && mouseLocked;
-    const rightIsMouseGrip = mouseSide === "screenRight" && mouseLocked;
+    const leftIsMouseGrip = !hasDedicatedMouse && mouseSide === "screenLeft" && mouseLocked;
+    const rightIsMouseGrip = !hasDedicatedMouse && mouseSide === "screenRight" && mouseLocked;
     this.stepHand(this.screenLeftHand, dt, handLerp, leftIsMouseGrip, 0);
     this.stepHand(this.screenRightHand, dt, handLerp, rightIsMouseGrip, Math.PI);
+
+    // Update evenly-partitioned 3-zone keyboard hands (for 4-tentacle avatars)
+    if (this.avatar.keyboardZoneCount === 3) {
+      for (let z = 0; z < 3; z++) {
+        const zHand = this.keyboardZoneHands[z];
+        if (this.elapsed - zHand.lastKeyAt > 1.35) {
+          const zHome = this.desk.getKeyboardZoneHomePosition(z as 0 | 1 | 2);
+          zHome.y += pawClear;
+          if (state === "SLEEPING") zHome.y -= 0.022;
+          zHand.targetPos.copy(zHome);
+        }
+        this.stepHand(zHand, dt, handLerp, false, z * ((Math.PI * 2) / 3));
+      }
+    }
+
+    // Track dedicated 3rd-limb mouse position & click bounce smoothly
+    this.mouseLimbStrikeTimer = Math.max(0, this.mouseLimbStrikeTimer - dt);
+    const mouseClickDip =
+      this.mouseLimbStrikeTimer > 0
+        ? -Math.sin((this.mouseLimbStrikeTimer / this.mouseLimbStrikeDuration) * Math.PI) * 0.016
+        : 0;
+    const desiredMouseLimb = mouseGrip.clone();
+    desiredMouseLimb.y += mouseClickDip;
+    if (state === "SLEEPING") {
+      desiredMouseLimb.y -= 0.018;
+    }
+    if (!this.mouseLimbInitialized) {
+      this.smoothMouseLimbPos.copy(desiredMouseLimb);
+      this.mouseLimbInitialized = true;
+    } else {
+      this.smoothMouseLimbPos.lerp(desiredMouseLimb, 1 - Math.exp(-28 * dt));
+    }
 
     // 5. Solve Two-Bone IK (with hands-on-headphones listening pose blend + anti-clipping guard)
     this.avatar.root.updateWorldMatrix(true, true);
@@ -649,7 +804,7 @@ export class AvatarController {
       bellyMinY: this.avatar.bellyMinY + this.offsetY,
       bellyMaxY: bodyTopY,
       minElbowY: 0.16,
-      maxStretch: 1.46,
+      maxStretch: this.avatar.maxIkStretch,
     };
 
     // Compute clip-free live choreography targets for all 6 auto-switching music listening moves!
@@ -812,15 +967,20 @@ export class AvatarController {
     };
 
     const deskWeight = 1 - this.listeningBlend;
+    const deskTargetL = clampHandSafe(this.screenLeftHand.currentPos);
+    const finalTargetL =
+      this.listeningBlend > 0.005
+        ? deskTargetL.clone().lerp(this.smoothListenTargetL, this.listeningBlend)
+        : deskTargetL;
+    const deskTargetR = clampHandSafe(this.screenRightHand.currentPos);
+    const finalTargetR =
+      this.listeningBlend > 0.005
+        ? deskTargetR.clone().lerp(this.smoothListenTargetR, this.listeningBlend)
+        : deskTargetR;
 
     if (this.avatar.screenLeftArm) {
       const shoulderL = new THREE.Vector3();
       this.avatar.screenLeftArm.upperArm.getWorldPosition(shoulderL);
-      const deskTargetL = clampHandSafe(this.screenLeftHand.currentPos);
-      const finalTargetL =
-        this.listeningBlend > 0.005
-          ? deskTargetL.lerp(this.smoothListenTargetL, this.listeningBlend)
-          : deskTargetL;
       const actL = leftIsMouseGrip ? 0 : this.screenLeftHand.typingActivity * deskWeight;
       const phaseL = this.typingSwingPhase;
       const elbowSwingYL = Math.sin(phaseL) * (0.035 + this.typingSpeedNorm * 0.13) * actL;
@@ -851,11 +1011,6 @@ export class AvatarController {
     if (this.avatar.screenRightArm) {
       const shoulderR = new THREE.Vector3();
       this.avatar.screenRightArm.upperArm.getWorldPosition(shoulderR);
-      const deskTargetR = clampHandSafe(this.screenRightHand.currentPos);
-      const finalTargetR =
-        this.listeningBlend > 0.005
-          ? deskTargetR.lerp(this.smoothListenTargetR, this.listeningBlend)
-          : deskTargetR;
       const actR = rightIsMouseGrip ? 0 : this.screenRightHand.typingActivity * deskWeight;
       const phaseR = this.typingSwingPhase + Math.PI;
       const elbowSwingYR = Math.sin(phaseR) * (0.035 + this.typingSpeedNorm * 0.13) * actR;
@@ -883,7 +1038,299 @@ export class AvatarController {
       }
     }
 
-    // 6. Floating Zzz particles when sleeping
+    // 5b. Procedural/soft-body character update hook (e.g. Floating Star Sprite 3-tentacle keyboard+mouse & hover)
+    if (this.avatar.updateProcedural) {
+      const leftStrike =
+        this.screenLeftHand.strikeTimer > 0
+          ? Math.sin(
+              (this.screenLeftHand.strikeTimer / Math.max(0.04, this.screenLeftHand.strikeDuration)) *
+                Math.PI
+            )
+          : 0;
+      const rightStrike =
+        this.screenRightHand.strikeTimer > 0
+          ? Math.sin(
+              (this.screenRightHand.strikeTimer /
+                Math.max(0.04, this.screenRightHand.strikeDuration)) *
+                Math.PI
+            )
+          : 0;
+      const mouseStrike =
+        this.mouseLimbStrikeTimer > 0
+          ? Math.sin((this.mouseLimbStrikeTimer / this.mouseLimbStrikeDuration) * Math.PI)
+          : 0;
+      // During listening choreography, lift the dedicated mouse tentacle smoothly into a rhythmic figure-8 wave!
+      const finalMouseTarget = this.smoothMouseLimbPos.clone();
+      if (this.listeningBlend > 0.005) {
+        const mSign = mouseSide === "screenLeft" ? -1 : 1;
+        const mBeat = music.beatPhase;
+        const mHalf = music.beatPhase * 0.5;
+        const amp = 0.65 + this.smoothMusicSwayEnv * 0.55;
+        const listenMouse = new THREE.Vector3(
+          mouseGrip.x + mSign * 0.05 + Math.sin(mHalf) * 0.13 * amp,
+          mouseGrip.y + 0.25 + (0.5 + 0.5 * Math.sin(mBeat)) * 0.16 * amp,
+          mouseGrip.z + Math.cos(mHalf) * 0.06 * amp
+        );
+        finalMouseTarget.lerp(listenMouse, this.listeningBlend);
+      }
+      // Compute evenly-spaced 3-zone keyboard limb targets (expressive 4-tentacle musical wave choreography!)
+      const zoneStates = ([0, 1, 2] as const).map((zIdx) => {
+        const zh = this.keyboardZoneHands[zIdx];
+        const zStrike =
+          zh.strikeTimer > 0
+            ? Math.sin((zh.strikeTimer / Math.max(0.04, zh.strikeDuration)) * Math.PI)
+            : 0;
+        const zTarget = zh.currentPos.clone();
+        if (this.listeningBlend > 0.005) {
+          const zHome = this.desk.getKeyboardZoneHomePosition(zIdx);
+          const phaseOff = (zIdx + 1) * 0.9;
+          const amp = 0.65 + this.smoothMusicSwayEnv * 0.55;
+          const dancePos = new THREE.Vector3(
+            zHome.x + Math.sin(music.beatPhase * 0.5 + phaseOff) * 0.12 * amp,
+            zHome.y +
+              0.24 +
+              (0.5 + 0.5 * Math.sin(music.beatPhase + phaseOff)) * 0.18 * amp,
+            zHome.z + Math.cos(music.beatPhase * 0.5 + phaseOff) * 0.065 * amp
+          );
+          zTarget.lerp(dancePos, this.listeningBlend);
+        }
+        return {
+          target: zTarget,
+          strike: zStrike,
+          activity: zh.typingActivity,
+        };
+      }) as [
+        { target: THREE.Vector3; strike: number; activity: number },
+        { target: THREE.Vector3; strike: number; activity: number },
+        { target: THREE.Vector3; strike: number; activity: number },
+      ];
+
+      this.avatar.updateProcedural(dt, {
+        state,
+        leftTarget: finalTargetL,
+        rightTarget: finalTargetR,
+        leftStrike,
+        rightStrike,
+        leftActivity: this.screenLeftHand.typingActivity,
+        rightActivity: this.screenRightHand.typingActivity,
+        keyboardZones: zoneStates,
+        mouseTarget: finalMouseTarget,
+        mouseStrike,
+        mouseActive: mouseLocked,
+        mouseSide,
+        musicActive: hasMusicMotion,
+        musicLevel: music.level,
+        musicBass: music.bass,
+        musicBeatPhase: music.beatPhase,
+        musicSwayEnv: this.smoothMusicSwayEnv,
+        musicGroove,
+        typingEnergy: this.typingEnergy,
+        typingSpeedNorm: this.typingSpeedNorm,
+        gazeX: this.smoothGazeX,
+        gazeY: this.smoothGazeY,
+        torsoShiftX: this.smoothTorsoShiftX,
+        torsoYaw: this.smoothTorsoYaw,
+        torsoLean: this.smoothTorsoLean,
+        listeningBlend: this.listeningBlend,
+      });
+    }
+
+    // 6. Agile, silky traveling S-wave tail animation (phase-integrated + torso-inertia coupled -> lively & zero jitter!)
+    const safeDt = Math.min(dt, 0.05);
+    const torsoVelX = safeDt > 1e-4 ? (this.smoothTorsoShiftX - this.prevTorsoShiftX) / safeDt : 0;
+    const torsoYawVel = safeDt > 1e-4 ? (this.smoothTorsoYaw - this.prevTorsoYaw) / safeDt : 0;
+    this.prevTorsoShiftX = this.smoothTorsoShiftX;
+    this.prevTorsoYaw = this.smoothTorsoYaw;
+
+    // Smoothly ramp wag frequency & amplitude, then integrate phase continuously so frequency shifts NEVER jump!
+    const targetTailRate =
+      state === "SLEEPING"
+        ? 0.9
+        : state === "PETTING"
+          ? 5.4
+          : state === "LISTENING"
+            ? 2.8
+            : 1.7 + this.typingSpeedNorm * 2.5 + this.typingEnergy * 0.7;
+    const targetTailAmp =
+      state === "SLEEPING"
+        ? 0.032
+        : state === "PETTING"
+          ? 0.25
+          : state === "LISTENING"
+            ? 0.06
+            : 0.088 + this.typingEnergy * 0.105 + this.typingSpeedNorm * 0.045;
+    const tailBlend = 1 - Math.exp(-4.5 * safeDt);
+    this.smoothTailRate = THREE.MathUtils.lerp(this.smoothTailRate, targetTailRate, tailBlend);
+    this.smoothTailAmp = THREE.MathUtils.lerp(this.smoothTailAmp, targetTailAmp, tailBlend);
+    this.tailWavePhase += safeDt * this.smoothTailRate;
+
+    if (this.avatar.tailBones.length > 0) {
+      // Follow-through inertia from torso lean/shift & typing bounce
+      const targetInertia = THREE.MathUtils.clamp(
+        -this.smoothTorsoYaw * 0.42 - torsoVelX * 0.32 - torsoYawVel * 0.18,
+        -0.22,
+        0.22
+      );
+      const targetPitch =
+        state === "SLEEPING"
+          ? 0.085 + breath * 0.5
+          : state === "PETTING"
+            ? -0.075
+            : typingBob * 1.9 + this.smoothTorsoLean * 0.45 + breath * 0.45;
+
+      const stiffness = 24.0;
+      const damping = 8.4;
+      this.tailInertiaVel +=
+        ((targetInertia - this.tailInertiaPos) * stiffness - this.tailInertiaVel * damping) *
+        safeDt;
+      this.tailInertiaPos += this.tailInertiaVel * safeDt;
+      this.tailPitchVel +=
+        ((targetPitch - this.tailPitchPos) * stiffness - this.tailPitchVel * damping) * safeDt;
+      this.tailPitchPos += this.tailPitchVel * safeDt;
+
+      // Phase-locked music groove contribution (zero jitter, agile traveling S-wave!)
+      const musicTailWeight = hasMusicMotion
+        ? (state === "LISTENING" ? 0.24 : 0.16) * this.smoothMusicSwayEnv
+        : 0;
+
+      const count = this.avatar.tailBones.length;
+      for (let i = 0; i < count; i++) {
+        const entry = this.avatar.tailBones[i];
+        const frac = count > 1 ? i / (count - 1) : 1;
+        // Progressive flexibility: base sways gently while upper cord & plug tip whip gracefully in an S-curve!
+        const segWeight = 0.36 + frac * 0.54;
+        const lagPhase = this.tailWavePhase - i * 0.78;
+        const organicSway =
+          (Math.sin(lagPhase) + 0.24 * Math.sin(lagPhase * 0.5 + 0.9)) * this.smoothTailAmp;
+        const musicSway =
+          musicTailWeight > 0.002
+            ? Math.sin(music.beatPhase * 0.5 - 0.45 - i * 0.68) * musicTailWeight
+            : 0;
+        const musicBounce =
+          musicTailWeight > 0.002
+            ? Math.cos(music.beatPhase - i * 0.55) * musicTailWeight * 0.32
+            : 0;
+        const petBob =
+          state === "PETTING" ? Math.cos(lagPhase * 1.0) * 0.075 * segWeight : 0;
+
+        const pitchAngle =
+          (this.tailPitchPos - this.tailPitchVel * 0.014 * frac) * (0.4 + frac * 0.45) +
+          Math.cos(lagPhase * 0.85) * this.smoothTailAmp * 0.34 * segWeight +
+          musicBounce * segWeight +
+          petBob;
+        const swayAngle =
+          (organicSway + musicSway) * segWeight +
+          (this.tailInertiaPos - this.tailInertiaVel * 0.018 * frac) * (0.35 + frac * 0.45);
+        const twistAngle = (organicSway + musicSway) * 0.22 * frac;
+
+        this.tempEuler.set(pitchAngle, twistAngle, swayAngle);
+        this.tempQuat.setFromEuler(this.tempEuler);
+        entry.bone.quaternion.copy(entry.restQuat).multiply(this.tempQuat);
+      }
+    }
+
+    // 7. Expressive, clearly visible cat-ear animations (frequent twitches, key-tap bounces, music groove, happy fold & sleep droop)
+    if (this.avatar.screenLeftEar || this.avatar.screenRightEar) {
+      const earLerp = 1 - Math.exp(-8.5 * safeDt);
+      this.smoothEarPet = THREE.MathUtils.lerp(
+        this.smoothEarPet,
+        state === "PETTING" ? 1 : 0,
+        earLerp
+      );
+      this.smoothEarSleep = THREE.MathUtils.lerp(
+        this.smoothEarSleep,
+        state === "SLEEPING" ? 1 : 0,
+        1 - Math.exp(-3.5 * safeDt)
+      );
+      this.smoothEarAlert = THREE.MathUtils.lerp(
+        this.smoothEarAlert,
+        state === "TYPING" || state === "MOUSING" ? 0.55 + this.typingSpeedNorm * 0.45 : 0,
+        earLerp
+      );
+      this.earTapImpulseL = Math.max(0, this.earTapImpulseL - safeDt * 5.2);
+      this.earTapImpulseR = Math.max(0, this.earTapImpulseR - safeDt * 5.2);
+
+      // Frequent adorable single-ear flick every 1.8~4.0 seconds when awake
+      let twitchL = 0;
+      let twitchR = 0;
+      if (state === "SLEEPING" || state === "PETTING") {
+        this.earTwitchProgress = -1;
+      } else if (this.earTwitchProgress >= 0) {
+        this.earTwitchProgress += safeDt / 0.38;
+        if (this.earTwitchProgress >= 1) {
+          this.earTwitchProgress = -1;
+        } else {
+          const env = Math.sin(this.earTwitchProgress * Math.PI);
+          const flick = env * Math.sin(this.earTwitchProgress * Math.PI * 2.0) * 0.34;
+          if (this.earTwitchSide === "left") twitchL = flick;
+          else twitchR = flick;
+        }
+      } else {
+        this.earTwitchCooldown -= safeDt;
+        if (this.earTwitchCooldown <= 0) {
+          this.earTwitchProgress = 0;
+          this.earTwitchSide = Math.random() < 0.5 ? "left" : "right";
+          this.earTwitchCooldown = 1.8 + Math.random() * 2.3;
+        }
+      }
+
+      const musicEarSway = hasMusicMotion
+        ? Math.sin(music.beatPhase * 0.5 - 0.32) * 0.24 * this.smoothMusicSwayEnv
+        : 0;
+      const musicEarBounce = hasMusicMotion
+        ? (0.5 + 0.5 * Math.sin(music.beatPhase)) * 0.14 * this.smoothMusicSwayEnv +
+          music.bass * 0.16 * this.smoothMusicSwayEnv
+        : 0;
+      const petEarWiggle = this.smoothEarPet * Math.sin(this.tailWavePhase * 1.1) * 0.11;
+      const idleEarL = Math.sin(this.elapsed * 2.15) * 0.055;
+      const idleEarR = Math.sin(this.elapsed * 2.15 + 0.75) * 0.055;
+
+      // screenLeftEar is on -X (outward roll = +Z), screenRightEar is on +X (outward roll = -Z)
+      const applyEar = (
+        ear: { bone: THREE.Object3D; restQuat: THREE.Quaternion } | null,
+        outwardSign: 1 | -1,
+        twitch: number,
+        tapImpulse: number,
+        idleWave: number
+      ) => {
+        if (!ear) return;
+        const tapBounce = Math.sin(tapImpulse * Math.PI) * 0.13;
+        const gazeTilt = -outwardSign * this.smoothGazeX * 0.055;
+        const outwardFold =
+          this.smoothEarPet * 0.34 +
+          this.smoothEarSleep * 0.32 -
+          this.smoothEarAlert * 0.06 +
+          musicEarBounce * 0.8 +
+          tapBounce +
+          Math.abs(twitch) * 0.6;
+        const pitch = THREE.MathUtils.clamp(
+          -this.smoothEarPet * 0.16 -
+            this.smoothEarSleep * 0.12 +
+            this.smoothEarAlert * 0.06 -
+            typingBob * 1.8 -
+            tapBounce * 0.5 -
+            twitch * 0.7,
+          -0.28,
+          0.22
+        );
+        const roll = THREE.MathUtils.clamp(
+          outwardSign * (outwardFold + idleWave) +
+            musicEarSway * 0.75 +
+            gazeTilt +
+            outwardSign * petEarWiggle * 0.85,
+          -0.38,
+          0.38
+        );
+        this.tempEuler.set(pitch, gazeTilt * 0.3, roll);
+        this.tempQuat.setFromEuler(this.tempEuler);
+        ear.bone.quaternion.copy(ear.restQuat).multiply(this.tempQuat);
+      };
+
+      applyEar(this.avatar.screenLeftEar, 1, twitchL, this.earTapImpulseL, idleEarL);
+      applyEar(this.avatar.screenRightEar, -1, twitchR, this.earTapImpulseR, idleEarR);
+    }
+
+    // 8. Floating Zzz particles when sleeping
     this.updateSleepParticles(state === "SLEEPING");
   }
 
