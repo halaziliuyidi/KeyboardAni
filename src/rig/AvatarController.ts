@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { RiggedAvatar } from "../avatar/SkeletonAdapter";
 import type { DeskRig, ScreenSide } from "../scene/DeskRig";
 import type { AudioLevelEvent, MouseButtonName } from "../types/input";
-import type { MusicEffectStyle } from "../types/settings";
+import type { CatCoatId, MusicEffectStyle } from "../types/settings";
 import { solveTwoBoneIK, type TorsoGuard } from "./TwoBoneIK";
 import { PetStateMachine, type ListeningMove } from "../state/PetStateMachine";
 import { MusicEarEffect } from "./MusicEarEffect";
@@ -71,6 +71,7 @@ export class AvatarController {
   private offsetY = 0;
   private offsetZ = 0;
   private userScale = 1.0;
+  private headPitchDeg = 8;
   private calibratedBaseX = 0;
   private smoothTorsoShiftX = 0;
   private smoothTorsoYaw = 0;
@@ -222,10 +223,16 @@ export class AvatarController {
     return this.avatar;
   }
 
-  public setCalibration(offsetY: number, offsetZ: number, userScale: number): void {
+  public setCalibration(
+    offsetY: number,
+    offsetZ: number,
+    userScale: number,
+    headPitchDeg = 8
+  ): void {
     this.offsetY = offsetY;
     this.offsetZ = offsetZ;
     this.userScale = userScale;
+    this.headPitchDeg = THREE.MathUtils.clamp(headPitchDeg, -15, 30);
     this.applyCalibration();
   }
 
@@ -265,6 +272,10 @@ export class AvatarController {
 
   public setHeadphonesVisible(visible: boolean): void {
     this.avatar.setHeadphonesVisible?.(visible);
+  }
+
+  public setCatCoat(coat: CatCoatId): void {
+    this.avatar.setCatCoat?.(coat);
   }
 
   public setAppearanceColors(
@@ -648,6 +659,10 @@ export class AvatarController {
     this.smoothGazeY = THREE.MathUtils.lerp(this.smoothGazeY, targetGazeY, gazeLerp);
 
     const pitchGazeY = this.preventHeadLookDown ? Math.min(0, this.smoothGazeY) : this.smoothGazeY;
+    // User-calibrated baseline head pitch (positive degrees = upward tilt = negative X rotation in Three.js)
+    const headPitchBaseRad = -THREE.MathUtils.degToRad(this.headPitchDeg);
+    const neckBasePitch = this.avatar.neck ? headPitchBaseRad * 0.25 : 0;
+    const headBasePitch = this.avatar.neck ? headPitchBaseRad * 0.75 : headPitchBaseRad;
 
     if (this.avatar.chest) {
       const chestPitch = typingBob + sleepDroop * 0.4 + this.smoothTorsoLean * 0.45;
@@ -663,9 +678,10 @@ export class AvatarController {
     }
 
     if (this.avatar.neck) {
-      const neckPitch = pitchGazeY * 0.12 + sleepDroop * 0.45 - this.smoothTorsoLean * 0.35;
+      const neckPitch =
+        neckBasePitch + pitchGazeY * 0.12 + sleepDroop * 0.45 - this.smoothTorsoLean * 0.35;
       this.tempEuler.set(
-        this.preventHeadLookDown ? Math.min(0, neckPitch) : neckPitch,
+        this.preventHeadLookDown ? Math.min(neckBasePitch, neckPitch) : neckPitch,
         this.smoothGazeX * 0.16 - this.smoothTorsoYaw * 0.35,
         musicGroove * 0.36 + sleepSideTilt * 0.35
       );
@@ -680,15 +696,17 @@ export class AvatarController {
         this.stateMachine.happyBoost > 0.3 && state !== "PETTING"
           ? -Math.abs(Math.sin(this.elapsed * 14)) * 0.05 * this.stateMachine.happyBoost
           : 0;
-      // Counter-pitch gently when spine leans forward so head stays level when preventHeadLookDown is enabled
+      // All head motions layer directly on top of headBasePitch; when preventHeadLookDown is enabled,
+      // headBasePitch acts as the lowest allowed tilt so characters stay gently looking upward!
       let headPitch =
+        headBasePitch +
         pitchGazeY * 0.22 +
         sleepDroop * 0.55 +
         petNod +
         happyNod -
         this.smoothTorsoLean * 0.65;
       if (this.preventHeadLookDown) {
-        headPitch = Math.min(-this.smoothTorsoLean * 0.65, headPitch);
+        headPitch = Math.min(headBasePitch - this.smoothTorsoLean * 0.65, headPitch);
       }
       const headMusicRoll = this.avatar.customMusicMotion ? 0 : musicGroove * 1.02;
       this.tempEuler.set(
@@ -1132,6 +1150,7 @@ export class AvatarController {
         torsoYaw: this.smoothTorsoYaw,
         torsoLean: this.smoothTorsoLean,
         listeningBlend: this.listeningBlend,
+        headPitchBaseRad,
       });
     }
 

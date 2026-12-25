@@ -4,6 +4,7 @@ import {
   DEFAULT_SETTINGS,
   type AppLanguage,
   type AppSettings,
+  type CatCoatId,
   type CharacterId,
   type ChromaKeyMode,
   type KeyboardLayoutId,
@@ -42,8 +43,15 @@ const deskPresetsEl = document.getElementById("desk-presets") as HTMLDivElement;
 const idlePresetsEl = document.getElementById("idle-presets") as HTMLDivElement;
 
 const optCharacter = document.getElementById("opt-character") as HTMLSelectElement;
+const catCoatGroupEl = document.getElementById("cat-coat-group") as HTMLDivElement;
+const catCoatPresetsEl = document.getElementById("cat-coat-presets") as HTMLDivElement;
+const catCoatButtons = Array.from(
+  catCoatPresetsEl.querySelectorAll<HTMLButtonElement>(".swatch-btn[data-coat]")
+);
 const optFurTop = document.getElementById("opt-fur-top") as HTMLInputElement;
 const optFurBottom = document.getElementById("opt-fur-bottom") as HTMLInputElement;
+const itemFurTop = document.getElementById("item-fur-top") as HTMLLabelElement;
+const itemFurBottom = document.getElementById("item-fur-bottom") as HTMLLabelElement;
 const optHeadphoneColor = document.getElementById("opt-headphone-color") as HTMLInputElement;
 const optMusicColor = document.getElementById("opt-music-color") as HTMLInputElement;
 const optShowHeadphones = document.getElementById("opt-show-headphones") as HTMLInputElement;
@@ -56,9 +64,11 @@ const optKbTheme = document.getElementById("opt-kb-theme") as HTMLSelectElement;
 const optAvatarY = document.getElementById("opt-avatar-y") as HTMLInputElement;
 const optAvatarZ = document.getElementById("opt-avatar-z") as HTMLInputElement;
 const optAvatarScale = document.getElementById("opt-avatar-scale") as HTMLInputElement;
+const optAvatarPitch = document.getElementById("opt-avatar-pitch") as HTMLInputElement;
 const valAvatarY = document.getElementById("val-avatar-y") as HTMLOutputElement;
 const valAvatarZ = document.getElementById("val-avatar-z") as HTMLOutputElement;
 const valAvatarScale = document.getElementById("val-avatar-scale") as HTMLOutputElement;
+const valAvatarPitch = document.getElementById("val-avatar-pitch") as HTMLOutputElement;
 
 const optLayout = document.getElementById("opt-layout") as HTMLSelectElement;
 const optMirrorDesk = document.getElementById("opt-mirror-desk") as HTMLInputElement;
@@ -164,6 +174,16 @@ function syncUI(s: AppSettings): void {
   applyTranslations(current.language);
 
   optCharacter.value = current.characterId;
+  const isPawCat = current.characterId === "paw_cat";
+  catCoatGroupEl.classList.toggle("hidden", !isPawCat);
+  furPresetsEl.classList.toggle("hidden", isPawCat);
+  itemFurTop.classList.toggle("hidden", isPawCat);
+  itemFurBottom.classList.toggle("hidden", isPawCat);
+  optFurTop.disabled = isPawCat;
+  optFurBottom.disabled = isPawCat;
+  for (const btn of catCoatButtons) {
+    btn.classList.toggle("active", btn.dataset.coat === current.catCoat);
+  }
   optFurTop.value = current.furColorTop;
   optFurBottom.value = current.furColorBottom;
   optHeadphoneColor.value = current.headphoneColor;
@@ -183,6 +203,10 @@ function syncUI(s: AppSettings): void {
 
   optAvatarScale.value = String(current.avatarScale);
   valAvatarScale.textContent = `${Math.round(current.avatarScale * 100)}%`;
+
+  const pitchVal = Math.round(current.avatarHeadPitch);
+  optAvatarPitch.value = String(pitchVal);
+  valAvatarPitch.textContent = `${pitchVal > 0 ? "+" : ""}${pitchVal}°`;
 
   optLayout.value = current.keyboardLayout;
   optMirrorDesk.checked = current.mirrorDesk;
@@ -250,12 +274,21 @@ async function init(): Promise<void> {
   });
 
   furPresetsEl.addEventListener("click", (e) => {
+    if (current.characterId === "paw_cat") return;
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".swatch-btn");
     if (!btn) return;
     const top = btn.dataset.top;
     const bottom = btn.dataset.bottom;
     if (top && bottom) {
       void patch({ furColorTop: top, furColorBottom: bottom });
+    }
+  });
+
+  catCoatPresetsEl.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".swatch-btn");
+    const coat = btn?.dataset.coat as CatCoatId | undefined;
+    if (coat) {
+      void patch({ catCoat: coat });
     }
   });
 
@@ -289,6 +322,7 @@ async function init(): Promise<void> {
     plush_buddy: { top: DEFAULT_SETTINGS.furColorTop, bottom: DEFAULT_SETTINGS.furColorBottom },
     plush_plug_cat: { top: "#FCFBF9", bottom: "#ECEAE6" },
     star_drifter: { top: "#F3D9A6", bottom: "#7B8CA8" },
+    paw_cat: { top: DEFAULT_SETTINGS.furColorTop, bottom: DEFAULT_SETTINGS.furColorBottom },
   };
 
   optCharacter.addEventListener("change", () => {
@@ -308,10 +342,12 @@ async function init(): Promise<void> {
   });
 
   optFurTop.addEventListener("input", () => {
+    if (current.characterId === "paw_cat") return;
     void patch({ furColorTop: optFurTop.value.toUpperCase() });
   });
 
   optFurBottom.addEventListener("input", () => {
+    if (current.characterId === "paw_cat") return;
     void patch({ furColorBottom: optFurBottom.value.toUpperCase() });
   });
 
@@ -346,6 +382,7 @@ async function init(): Promise<void> {
   btnResetColors.addEventListener("click", () => {
     const furDef = CHAR_DEFAULT_FUR[current.characterId] ?? CHAR_DEFAULT_FUR.plush_buddy;
     void patch({
+      catCoat: DEFAULT_SETTINGS.catCoat,
       furColorTop: furDef.top,
       furColorBottom: furDef.bottom,
       headphoneColor: DEFAULT_SETTINGS.headphoneColor,
@@ -381,6 +418,12 @@ async function init(): Promise<void> {
     const v = Number(optAvatarScale.value);
     valAvatarScale.textContent = `${Math.round(v * 100)}%`;
     void patch({ avatarScale: v });
+  });
+
+  optAvatarPitch.addEventListener("input", () => {
+    const v = Number(optAvatarPitch.value);
+    valAvatarPitch.textContent = `${v > 0 ? "+" : ""}${v}°`;
+    void patch({ avatarHeadPitch: v });
   });
 
   optLayout.addEventListener("change", () => {

@@ -12,6 +12,7 @@ pub struct AppSettings {
     pub opacity: f64,
     pub language: String,
     pub character_id: String,
+    pub cat_coat: String,
     pub always_on_top: bool,
     pub auto_start: bool,
     pub click_through_locked: bool,
@@ -42,6 +43,7 @@ pub struct AppSettings {
     pub avatar_offset_y: f32,
     pub avatar_offset_z: f32,
     pub avatar_scale: f32,
+    pub avatar_head_pitch: f32,
     pub window_x: Option<i32>,
     pub window_y: Option<i32>,
 }
@@ -53,6 +55,7 @@ impl Default for AppSettings {
             opacity: 1.0,
             language: "auto".to_string(),
             character_id: "plush_buddy".to_string(),
+            cat_coat: "black".to_string(),
             always_on_top: true,
             auto_start: false,
             click_through_locked: false,
@@ -83,6 +86,7 @@ impl Default for AppSettings {
             avatar_offset_y: 0.0,
             avatar_offset_z: 0.0,
             avatar_scale: 1.0,
+            avatar_head_pitch: 8.0,
             window_x: None,
             window_y: None,
         }
@@ -113,6 +117,7 @@ impl AppSettings {
         self.avatar_offset_y = self.avatar_offset_y.clamp(-1.0, 1.0);
         self.avatar_offset_z = self.avatar_offset_z.clamp(-1.0, 1.0);
         self.avatar_scale = self.avatar_scale.clamp(0.4, 2.2);
+        self.avatar_head_pitch = self.avatar_head_pitch.clamp(-15.0, 30.0);
         sanitize_hex_color(&mut self.desk_color, "#D4A36E");
         sanitize_hex_color(&mut self.desk_mat_color, "#3B435A");
         sanitize_hex_color(&mut self.mouse_color, "#F5F3EE");
@@ -125,9 +130,15 @@ impl AppSettings {
         }
         if !matches!(
             self.character_id.as_str(),
-            "plush_buddy" | "plush_plug_cat" | "star_drifter"
+            "plush_buddy" | "plush_plug_cat" | "star_drifter" | "paw_cat"
         ) {
             self.character_id = "plush_buddy".to_string();
+        }
+        if !matches!(
+            self.cat_coat.as_str(),
+            "black" | "orange" | "snow" | "calico" | "silver" | "mackerel"
+        ) {
+            self.cat_coat = "black".to_string();
         }
         if !matches!(self.keyboard_layout.as_str(), "104" | "98" | "65") {
             self.keyboard_layout = "104".to_string();

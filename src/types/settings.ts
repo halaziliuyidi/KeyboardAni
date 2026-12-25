@@ -4,7 +4,14 @@ export type KeyboardLayoutId = "104" | "98" | "65";
 export type KeyboardThemeId = "retro" | "minimal" | "cyber" | "sakura";
 export type MusicEffectStyle = "back_halo" | "ear_waves" | "body_notes";
 export type ChromaKeyMode = "none" | "green" | "blue" | "magenta";
-export type CharacterId = "plush_buddy" | "plush_plug_cat" | "star_drifter";
+export type CharacterId = "plush_buddy" | "plush_plug_cat" | "star_drifter" | "paw_cat";
+export type CatCoatId =
+  | "black"
+  | "orange"
+  | "snow"
+  | "calico"
+  | "silver"
+  | "mackerel";
 export type { AppLanguage };
 
 export interface AppSettings {
@@ -12,6 +19,7 @@ export interface AppSettings {
   opacity: number;
   language: AppLanguage;
   characterId: CharacterId;
+  catCoat: CatCoatId;
   alwaysOnTop: boolean;
   autoStart: boolean;
   clickThroughLocked: boolean;
@@ -51,6 +59,8 @@ export interface AppSettings {
   avatarOffsetY: number;
   avatarOffsetZ: number;
   avatarScale: number;
+  /** Baseline upward head tilt angle in degrees [-15..30] (default +8 = slight upward gaze) */
+  avatarHeadPitch: number;
   windowX: number | null;
   windowY: number | null;
 }
@@ -60,6 +70,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   opacity: 1.0,
   language: "auto",
   characterId: "plush_buddy",
+  catCoat: "black",
   alwaysOnTop: true,
   autoStart: false,
   clickThroughLocked: false,
@@ -90,6 +101,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   avatarOffsetY: 0,
   avatarOffsetZ: 0,
   avatarScale: 1.0,
+  avatarHeadPitch: 8,
   windowX: null,
   windowY: null,
 };

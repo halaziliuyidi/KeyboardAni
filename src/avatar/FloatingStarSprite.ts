@@ -1242,11 +1242,13 @@ export function createFloatingStarSpriteAvatar(): RiggedAvatar {
     const petTiltZ = ctx.state === "PETTING" ? Math.sin(elapsed * 3.4) * 0.1 : 0;
     const sleepTiltZ = ctx.state === "SLEEPING" ? 0.1 : 0;
 
-    const desiredPitch = THREE.MathUtils.lerp(
-      ctx.torsoLean * 0.28 + Math.sin(activeClock * 0.9) * 0.024,
-      velPitch + Math.sin(wanderClock * 0.82) * 0.042,
-      smoothWander
-    );
+    const desiredPitch =
+      ctx.headPitchBaseRad +
+      THREE.MathUtils.lerp(
+        ctx.torsoLean * 0.28 + Math.sin(activeClock * 0.9) * 0.024,
+        velPitch + Math.sin(wanderClock * 0.82) * 0.042,
+        smoothWander
+      );
     const desiredYaw = THREE.MathUtils.lerp(
       ctx.torsoYaw * 0.25 + ctx.gazeX * 0.1,
       velYaw + Math.sin(wanderClock * 0.48) * 0.16,

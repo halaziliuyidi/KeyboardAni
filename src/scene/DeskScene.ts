@@ -23,6 +23,7 @@ export class DeskScene {
       canvas,
       alpha: true,
       antialias: true,
+      stencil: true,
       powerPreference: "low-power",
       premultipliedAlpha: false,
     });

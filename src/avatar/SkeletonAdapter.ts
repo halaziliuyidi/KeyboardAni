@@ -58,6 +58,8 @@ export interface ProceduralAvatarContext {
   torsoYaw: number;
   torsoLean: number;
   listeningBlend: number;
+  /** User-calibrated baseline head pitch in radians (negative = tilted upward) */
+  headPitchBaseRad: number;
 }
 
 export interface RiggedAvatar {
@@ -103,6 +105,7 @@ export interface RiggedAvatar {
   baseScale: number;
   expressions: ExpressionDriver;
   setFurGradient?(topHex: string, bottomHex: string): void;
+  setCatCoat?(coat: string): void;
   setHeadphoneColor?(hex: string): void;
   setHeadphonesVisible?(visible: boolean): void;
   /** True when avatar has a dedicated limb for the mouse so keyboard limbs never switch to mouse */

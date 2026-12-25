@@ -43,6 +43,14 @@ export interface TranslationBundle {
   charPlushBuddy: string;
   charPlugCat: string;
   charStarDrifter: string;
+  charPawCat: string;
+  lblCatCoat: string;
+  coatBlack: string;
+  coatOrange: string;
+  coatSnow: string;
+  coatCalico: string;
+  coatSilver: string;
+  coatMackerel: string;
   btnResetColors: string;
   presetFurCream: string;
   presetFurSnow: string;
@@ -74,6 +82,7 @@ export interface TranslationBundle {
   lblAvatarY: string;
   lblAvatarZ: string;
   lblAvatarScale: string;
+  lblAvatarHeadPitch: string;
   // Tab 2: Music
   secMusicTitle: string;
   lblAudioReactive: string;
@@ -158,6 +167,14 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationBundle> = {
     charPlushBuddy: "毛绒音乐小人（默认）",
     charPlugCat: "插头小猫（毛绒款）",
     charStarDrifter: "浮空星灵（毛绒触手）",
+    charPawCat: "贴纸小猫（PawCat 风格）",
+    lblCatCoat: "贴纸小猫花色",
+    coatBlack: "黑猫",
+    coatOrange: "橘猫",
+    coatSnow: "灰心白猫",
+    coatCalico: "三花",
+    coatSilver: "美短·银虎斑",
+    coatMackerel: "狸花",
     btnResetColors: "恢复默认配色",
     presetFurCream: "奶白焦糖",
     presetFurSnow: "纯雪绒白",
@@ -189,6 +206,7 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationBundle> = {
     lblAvatarY: "高度微调 (Y)",
     lblAvatarZ: "前后微调 (Z)",
     lblAvatarScale: "角色体型缩放",
+    lblAvatarHeadPitch: "头部仰角基准",
     secMusicTitle: "音频监听与 Bloom 粒子",
     lblAudioReactive: "监听系统播放音频",
     lblMusicStyle: "音乐特效样式（单选）",
@@ -267,6 +285,14 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationBundle> = {
     charPlushBuddy: "Plush Music Buddy (Default)",
     charPlugCat: "Plug Plush Cat",
     charStarDrifter: "Fallen Star Drifter (Tentacles)",
+    charPawCat: "Sticker Cat (PawCat Style)",
+    lblCatCoat: "Sticker Cat Coat",
+    coatBlack: "Black Cat",
+    coatOrange: "Orange Tabby",
+    coatSnow: "Snow Heart",
+    coatCalico: "Calico",
+    coatSilver: "Silver Tabby",
+    coatMackerel: "Mackerel Tabby",
     btnResetColors: "Reset Colors",
     presetFurCream: "Cream Caramel",
     presetFurSnow: "Snow White",
@@ -298,6 +324,7 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationBundle> = {
     lblAvatarY: "Vertical Offset (Y)",
     lblAvatarZ: "Depth Offset (Z)",
     lblAvatarScale: "Avatar Body Scale",
+    lblAvatarHeadPitch: "Baseline Head Tilt Up",
     secMusicTitle: "System Audio & Bloom Particles",
     lblAudioReactive: "Listen to System Audio",
     lblMusicStyle: "Effect Style",

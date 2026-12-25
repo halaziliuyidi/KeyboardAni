@@ -102,13 +102,19 @@ async function bootstrap(): Promise<void> {
     );
     controller.setMusicHeadSway(s.musicHeadSway);
     controller.setHeadphonesVisible(s.showHeadphones);
+    controller.setCatCoat(s.catCoat);
     controller.setAppearanceColors(
       s.furColorTop,
       s.furColorBottom,
       s.headphoneColor,
       s.musicParticleColor
     );
-    controller.setCalibration(s.avatarOffsetY, s.avatarOffsetZ, s.avatarScale);
+    controller.setCalibration(
+      s.avatarOffsetY,
+      s.avatarOffsetZ,
+      s.avatarScale,
+      s.avatarHeadPitch
+    );
   };
 
   const applySettings = (next: AppSettings) => {

@@ -41,7 +41,38 @@
                 <option value="plush_buddy" data-i18n="charPlushBuddy">Plush Music Buddy (Default)</option>
                 <option value="plush_plug_cat" data-i18n="charPlugCat">Plug Plush Cat</option>
                 <option value="star_drifter" data-i18n="charStarDrifter">Fallen Star Drifter (Tentacles)</option>
+                <option value="paw_cat" data-i18n="charPawCat">Sticker Cat (PawCat Style)</option>
               </select>
+            </div>
+
+            <div class="cat-coat-group hidden" id="cat-coat-group">
+              <div class="cat-coat-label" data-i18n="lblCatCoat">Sticker Cat Coat</div>
+              <div class="preset-row" id="cat-coat-presets">
+                <button type="button" class="swatch-btn" data-coat="black">
+                  <span class="swatch-dot" style="background: radial-gradient(circle at 50% 50%, #0A0A0D 45%, #F2BD39 46%, #F2BD39 66%, #0A0A0D 67%)"></span>
+                  <span data-i18n="coatBlack">Black Cat</span>
+                </button>
+                <button type="button" class="swatch-btn" data-coat="orange">
+                  <span class="swatch-dot" style="background: linear-gradient(135deg, #F19437 52%, #BF5A19 52%)"></span>
+                  <span data-i18n="coatOrange">Orange Tabby</span>
+                </button>
+                <button type="button" class="swatch-btn" data-coat="snow">
+                  <span class="swatch-dot" style="background: radial-gradient(circle at 50% 42%, #868994 34%, #FFFEF9 36%)"></span>
+                  <span data-i18n="coatSnow">Snow Heart</span>
+                </button>
+                <button type="button" class="swatch-btn" data-coat="calico">
+                  <span class="swatch-dot" style="background: conic-gradient(#28242E 0deg 120deg, #EE8835 120deg 240deg, #FFF3D8 240deg 360deg)"></span>
+                  <span data-i18n="coatCalico">Calico</span>
+                </button>
+                <button type="button" class="swatch-btn" data-coat="silver">
+                  <span class="swatch-dot" style="background: linear-gradient(135deg, #B8C4CF 52%, #455060 52%)"></span>
+                  <span data-i18n="coatSilver">Silver Tabby</span>
+                </button>
+                <button type="button" class="swatch-btn" data-coat="mackerel">
+                  <span class="swatch-dot" style="background: linear-gradient(135deg, #B98554 52%, #503128 52%)"></span>
+                  <span data-i18n="coatMackerel">Mackerel Tabby</span>
+                </button>
+              </div>
             </div>
 
             <div class="preset-row" id="fur-presets">
@@ -76,11 +107,11 @@
             </div>
 
             <div class="color-grid">
-              <label class="color-item">
+              <label class="color-item" id="item-fur-top">
                 <span data-i18n="lblFurTop">Top Fur Color</span>
                 <input id="opt-fur-top" type="color" value="#F8F0E3" />
               </label>
-              <label class="color-item">
+              <label class="color-item" id="item-fur-bottom">
                 <span data-i18n="lblFurBottom">Bottom Fur Color</span>
                 <input id="opt-fur-bottom" type="color" value="#E4C09B" />
               </label>
@@ -158,7 +189,7 @@
                 <span data-i18n="lblAvatarY">Vertical Offset (Y)</span>
                 <output id="val-avatar-y">0.00</output>
               </label>
-              <input id="opt-avatar-y" type="range" min="-0.4" max="0.4" step="0.02" value="0" />
+              <input id="opt-avatar-y" type="range" min="-0.4" max="0.55" step="0.02" value="0" />
             </div>
             <div class="slider-group">
               <label>
@@ -173,6 +204,13 @@
                 <output id="val-avatar-scale">100%</output>
               </label>
               <input id="opt-avatar-scale" type="range" min="0.7" max="1.4" step="0.02" value="1" />
+            </div>
+            <div class="slider-group">
+              <label>
+                <span data-i18n="lblAvatarHeadPitch">Baseline Head Tilt Up</span>
+                <output id="val-avatar-pitch">+8°</output>
+              </label>
+              <input id="opt-avatar-pitch" type="range" min="-15" max="30" step="1" value="8" />
             </div>
           </section>
         </div>
@@ -345,7 +383,7 @@
             <div class="info-list">
               <div class="info-row">
                 <span class="info-label" data-i18n="lblVersion">Version</span>
-                <span id="help-app-version" class="info-pill">v1.0.6</span>
+                <span id="help-app-version" class="info-pill">v1.0.8</span>
               </div>
               <div class="info-row repo-row">
                 <span class="info-label" data-i18n="lblRepo">Repository</span>

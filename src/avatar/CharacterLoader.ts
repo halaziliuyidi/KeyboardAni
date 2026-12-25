@@ -4,6 +4,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { adaptExternalModel, type RiggedAvatar } from "./SkeletonAdapter";
 import { createProceduralDummyAvatar } from "./ProceduralDummy";
 import { createFloatingStarSpriteAvatar } from "./FloatingStarSprite";
+import { createPawStickerCatAvatar } from "./PawStickerCat";
 import type { CharacterId } from "../types/settings";
 
 export const BUILTIN_CHARACTER_URL = "/models/plush_music_buddy.fbx";
@@ -27,6 +28,11 @@ export const CHARACTER_CATALOG: Record<
     url: "",
     fileName: "star_drifter.procedural",
     displayName: "浮空星灵（毛绒触手）",
+  },
+  paw_cat: {
+    url: "",
+    fileName: "paw_cat.procedural",
+    displayName: "贴纸小猫（PawCat 风格）",
   },
 };
 
@@ -119,6 +125,9 @@ export async function loadCharacterFromBuffer(
 export async function loadCharacterById(id: CharacterId): Promise<RiggedAvatar> {
   if (id === "star_drifter") {
     return createFloatingStarSpriteAvatar();
+  }
+  if (id === "paw_cat") {
+    return createPawStickerCatAvatar();
   }
   const entry = CHARACTER_CATALOG[id] ?? CHARACTER_CATALOG.plush_buddy;
   try {
