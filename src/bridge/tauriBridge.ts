@@ -16,6 +16,14 @@ export function isTauriEnv(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+function sanitizePreviewSettings(raw: Partial<AppSettings>): AppSettings {
+  const merged: AppSettings = { ...DEFAULT_SETTINGS, ...raw };
+  if (merged.characterId !== "paw_cat" && merged.characterId !== "star_drifter") {
+    merged.characterId = DEFAULT_SETTINGS.characterId;
+  }
+  return merged;
+}
+
 export async function fetchSettings(): Promise<AppSettings> {
   if (isTauriEnv()) {
     return await invoke<AppSettings>("get_settings");
@@ -23,7 +31,7 @@ export async function fetchSettings(): Promise<AppSettings> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      return sanitizePreviewSettings(JSON.parse(raw) as Partial<AppSettings>);
     }
   } catch {
     // ignore storage errors in preview
@@ -91,10 +99,10 @@ export async function getAppVersion(): Promise<string> {
     try {
       return await invoke<string>("get_app_version");
     } catch {
-      return "1.0.6";
+      return "1.0.9";
     }
   }
-  return "1.0.6";
+  return "1.0.9";
 }
 
 export async function getSystemLanguage(): Promise<ResolvedLanguage> {
@@ -126,7 +134,7 @@ export async function subscribeSettingsChanged(
   const onStorage = (e: StorageEvent) => {
     if (e.key === STORAGE_KEY && e.newValue) {
       try {
-        cb({ ...DEFAULT_SETTINGS, ...JSON.parse(e.newValue) });
+        cb(sanitizePreviewSettings(JSON.parse(e.newValue) as Partial<AppSettings>));
       } catch {
         // ignore
       }

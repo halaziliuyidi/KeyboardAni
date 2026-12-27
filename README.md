@@ -19,8 +19,8 @@ A 3D plush desktop companion for **Windows 10/11** featuring a **104/98/65 mecha
 - **Smart Mouse-Hand Lock & Speed-Coupled Typing Motion**: While the mouse is moving or held, the mouse hand stays locked on the mouse and all keyboard strokes switch to the other hand; typing hand bounce, alternating sway, elbow IK swing, and wrist motion dynamically adapt to your live typing speed (KPS).
 - **Box-Free Floating Key Popups**: Displays crisp, transparent floating characters above pressed keycaps — including `Shift` symbol combinations (`! @ # $ % ^ & * ?`, etc.) — while automatically filtering out modifier/function keys (`Ctrl/Alt/Win/Esc/Enter/F1–F12`). Toggleable in settings and auto-hidden in Privacy Mode.
 
-### 3D Plush Character & Full Appearance Customization
-- **Blender 5.3 Original Character + 28-Layer Shell Fur**: Real-time 28-layer volumetric fur shader with customizable **top-to-bottom vertical gradient dyeing** (5 built-in presets + free color pickers).
+### 3D Characters & Full Appearance Customization
+- **Built-in Cat & Sprite Characters**: Features **Sticker Cat (PawCat Style, default)** with **6 cat coat patterns** (Black Cat / Orange Tabby / Snow Heart / Calico / Silver Tabby / Mackerel Tabby) and **Fallen Star Drifter (Tentacles)** with customizable **top-to-bottom fur gradient dyeing** (built-in presets + free color pickers).
 - **Rich Visual Personalization**: Customize **headphones color & visibility**, **desk wood finish** (5 presets), **desk mat color**, **mouse shell color**, and **4 mechanical keyboard themes** (Classic Retro / Milk Minimal / Cyber Neon / Sakura Sweet).
 - **Interactive Expressions & Posture**: Hold the character's head to pet it for a happy squinting smile; drag the body or desk to position anywhere on screen; optional **Keep Head Level** clamp prevents looking down.
 
@@ -31,7 +31,7 @@ A 3D plush desktop companion for **Windows 10/11** featuring a **104/98/65 mecha
   - **Dual-Ear Sound Waves**: Concentric acoustic ripples, radial EQ bars, and notes radiating from both ears.
   - **Floating Colorful Notes**: Rainbow neon musical notes (`♪ ♫ ♬ ♩ ✦`) drifting upward around the character on every beat.
 - **Decoupled Controls & Tempo-Locked Head Sway**: Independent sliders for **Particle Region Size**, **Response Intensity**, **Music Head Sway Intensity** (real-time beat/BPM tempo tracking while actively typing or mousing), **Bloom Glow Intensity**, **Neon Rainbow Flow**, and custom accent color.
-- **Unified Idle Timer (6 Dances / Sleep)**: After the configured idle timeout, the buddy automatically cycles through **6 listening dances** when audio is playing (Hands-Up Cheer / DJ Scratch / Desk Drumming / Clap Beat / Conductor / Arm Sway) or drifts into a cozy **`Zzz` sleep** when silent — returning immediately on any key or mouse input.
+- **Unified Idle Timer (6 Dances / Sleep)**: After the configured idle timeout, the companion automatically cycles through **6 listening dances** when audio is playing (Hands-Up Cheer / DJ Scratch / Desk Drumming / Clap Beat / Conductor / Arm Sway) or drifts into a cozy **`Zzz` sleep** when silent — returning immediately on any key or mouse input.
 
 ### Windows Desktop Experience & Bilingual UI
 - **Transparent Always-on-Top & Pixel Click-Through**: Transparent areas click straight through to the desktop; hovering the character or desk restores interaction. When Click-Through Lock is enabled, hold **`Alt`** to temporarily drag or right-click.
@@ -52,8 +52,8 @@ A 3D plush desktop companion for **Windows 10/11** featuring a **104/98/65 mecha
 ## Tech Stack
 
 - **Desktop Shell & Win32 Native**: `Tauri v2` + `Rust` (Win32 `Raw Input API`, `WASAPI Loopback`, `GetUserDefaultUILanguage`, `HKCU` auto-start, click-through & topmost guard)
-- **3D Rendering & Animation**: `TypeScript` + `Vite` + `Three.js` (`FBXLoader` / `GLTFLoader`, analytical `Two-Bone IK` with torso anti-clip guard, 28-layer shell fur shader, transparent-safe additive Bloom)
-- **3D Asset Pipeline**: `Blender 5.3` (modeled, rigged, and rendered locally via `mcp-for-blender`)
+- **3D Rendering & Animation**: `TypeScript` + `Vite` + `Three.js` (`GLTFLoader`, analytical `Two-Bone IK` with torso anti-clip guard, procedural cat & star sprite rigs, transparent-safe additive Bloom)
+- **3D Asset Pipeline**: `Blender 5.3` (ergonomic 3D mouse model)
 
 ---
 
@@ -67,13 +67,13 @@ KeyboardAni/
 │  ├─ main.ts / settings.ts       # Main overlay & settings window logic
 │  ├─ i18n/translations.ts        # English & Simplified Chinese bilingual dictionary
 │  ├─ scene/                      # 3D stage, 104/98/65 keyboard & ergonomic mouse rig
-│  ├─ avatar/                     # Character loader, skeleton adapter & 28-layer shell fur
+│  ├─ avatar/                     # Sticker Cat, Floating Star Sprite & shared rig types
 │  ├─ rig/                        # Two-Bone IK, avatar controller & Bloom music effects
 │  ├─ state/                      # Input, petting, sleep & 6-dance state machine
 │  └─ bridge/                     # Tauri IPC & browser preview bridge
 ├─ src-tauri/                     # Rust backend (Raw Input, WASAPI, tray, overlay, auto-start)
-├─ public/models/                 # Embedded runtime 3D models (.fbx / .glb)
-├─ assets/blender/                # Blender 5.3 source files & textures
+├─ public/models/                 # Embedded runtime 3D mouse model (.glb)
+├─ assets/blender/                # Blender 5.3 source file for the desk mouse
 └─ scripts/package-portable.ps1   # One-command Windows x64 portable builder
 ```
 

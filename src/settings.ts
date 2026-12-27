@@ -171,6 +171,9 @@ function activateTab(tabId: string): void {
 
 function syncUI(s: AppSettings): void {
   current = { ...DEFAULT_SETTINGS, ...s };
+  if (current.characterId !== "paw_cat" && current.characterId !== "star_drifter") {
+    current.characterId = DEFAULT_SETTINGS.characterId;
+  }
   applyTranslations(current.language);
 
   optCharacter.value = current.characterId;
@@ -319,10 +322,8 @@ async function init(): Promise<void> {
   });
 
   const CHAR_DEFAULT_FUR: Record<CharacterId, { top: string; bottom: string }> = {
-    plush_buddy: { top: DEFAULT_SETTINGS.furColorTop, bottom: DEFAULT_SETTINGS.furColorBottom },
-    plush_plug_cat: { top: "#FCFBF9", bottom: "#ECEAE6" },
-    star_drifter: { top: "#F3D9A6", bottom: "#7B8CA8" },
     paw_cat: { top: DEFAULT_SETTINGS.furColorTop, bottom: DEFAULT_SETTINGS.furColorBottom },
+    star_drifter: { top: "#F3D9A6", bottom: "#7B8CA8" },
   };
 
   optCharacter.addEventListener("change", () => {
@@ -380,7 +381,7 @@ async function init(): Promise<void> {
   });
 
   btnResetColors.addEventListener("click", () => {
-    const furDef = CHAR_DEFAULT_FUR[current.characterId] ?? CHAR_DEFAULT_FUR.plush_buddy;
+    const furDef = CHAR_DEFAULT_FUR[current.characterId] ?? CHAR_DEFAULT_FUR.paw_cat;
     void patch({
       catCoat: DEFAULT_SETTINGS.catCoat,
       furColorTop: furDef.top,

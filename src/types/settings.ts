@@ -4,7 +4,7 @@ export type KeyboardLayoutId = "104" | "98" | "65";
 export type KeyboardThemeId = "retro" | "minimal" | "cyber" | "sakura";
 export type MusicEffectStyle = "back_halo" | "ear_waves" | "body_notes";
 export type ChromaKeyMode = "none" | "green" | "blue" | "magenta";
-export type CharacterId = "plush_buddy" | "plush_plug_cat" | "star_drifter" | "paw_cat";
+export type CharacterId = "paw_cat" | "star_drifter";
 export type CatCoatId =
   | "black"
   | "orange"
@@ -69,7 +69,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scale: 1.0,
   opacity: 1.0,
   language: "auto",
-  characterId: "plush_buddy",
+  characterId: "paw_cat",
   catCoat: "black",
   alwaysOnTop: true,
   autoStart: false,
@@ -92,8 +92,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   musicBloomIntensity: 1.4,
   musicRainbowMode: true,
   showHeadphones: true,
-  furColorTop: "#F8F0E3",
-  furColorBottom: "#E4C09B",
+  furColorTop: "#F3D9A6",
+  furColorBottom: "#7B8CA8",
   headphoneColor: "#1ED760",
   musicParticleColor: "#4CE8FF",
   chromaKey: "none",

@@ -40,10 +40,8 @@ export interface TranslationBundle {
   // Tab 1: Appearance
   secFurTitle: string;
   lblCharacter: string;
-  charPlushBuddy: string;
-  charPlugCat: string;
-  charStarDrifter: string;
   charPawCat: string;
+  charStarDrifter: string;
   lblCatCoat: string;
   coatBlack: string;
   coatOrange: string;
@@ -164,10 +162,8 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationBundle> = {
     tabHelp: "帮助",
     secFurTitle: "角色与毛发渐变",
     lblCharacter: "桌面精灵角色",
-    charPlushBuddy: "毛绒音乐小人（默认）",
-    charPlugCat: "插头小猫（毛绒款）",
+    charPawCat: "贴纸小猫（PawCat 风格，默认）",
     charStarDrifter: "浮空星灵（毛绒触手）",
-    charPawCat: "贴纸小猫（PawCat 风格）",
     lblCatCoat: "贴纸小猫花色",
     coatBlack: "黑猫",
     coatOrange: "橘猫",
@@ -282,10 +278,8 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationBundle> = {
     tabHelp: "Help",
     secFurTitle: "Character & Fur Gradient",
     lblCharacter: "Desktop Sprite Character",
-    charPlushBuddy: "Plush Music Buddy (Default)",
-    charPlugCat: "Plug Plush Cat",
+    charPawCat: "Sticker Cat (PawCat Style, Default)",
     charStarDrifter: "Fallen Star Drifter (Tentacles)",
-    charPawCat: "Sticker Cat (PawCat Style)",
     lblCatCoat: "Sticker Cat Coat",
     coatBlack: "Black Cat",
     coatOrange: "Orange Tabby",

@@ -54,7 +54,7 @@ impl Default for AppSettings {
             scale: 1.0,
             opacity: 1.0,
             language: "auto".to_string(),
-            character_id: "plush_buddy".to_string(),
+            character_id: "paw_cat".to_string(),
             cat_coat: "black".to_string(),
             always_on_top: true,
             auto_start: false,
@@ -77,8 +77,8 @@ impl Default for AppSettings {
             music_bloom_intensity: 1.4,
             music_rainbow_mode: true,
             show_headphones: true,
-            fur_color_top: "#F8F0E3".to_string(),
-            fur_color_bottom: "#E4C09B".to_string(),
+            fur_color_top: "#F3D9A6".to_string(),
+            fur_color_bottom: "#7B8CA8".to_string(),
             headphone_color: "#1ED760".to_string(),
             music_particle_color: "#4CE8FF".to_string(),
             chroma_key: "none".to_string(),
@@ -121,18 +121,15 @@ impl AppSettings {
         sanitize_hex_color(&mut self.desk_color, "#D4A36E");
         sanitize_hex_color(&mut self.desk_mat_color, "#3B435A");
         sanitize_hex_color(&mut self.mouse_color, "#F5F3EE");
-        sanitize_hex_color(&mut self.fur_color_top, "#F8F0E3");
-        sanitize_hex_color(&mut self.fur_color_bottom, "#E4C09B");
+        sanitize_hex_color(&mut self.fur_color_top, "#F3D9A6");
+        sanitize_hex_color(&mut self.fur_color_bottom, "#7B8CA8");
         sanitize_hex_color(&mut self.headphone_color, "#1ED760");
         sanitize_hex_color(&mut self.music_particle_color, "#4CE8FF");
         if !matches!(self.language.as_str(), "auto" | "zh" | "en") {
             self.language = "auto".to_string();
         }
-        if !matches!(
-            self.character_id.as_str(),
-            "plush_buddy" | "plush_plug_cat" | "star_drifter" | "paw_cat"
-        ) {
-            self.character_id = "plush_buddy".to_string();
+        if !matches!(self.character_id.as_str(), "paw_cat" | "star_drifter") {
+            self.character_id = "paw_cat".to_string();
         }
         if !matches!(
             self.cat_coat.as_str(),
