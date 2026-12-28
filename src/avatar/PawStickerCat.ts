@@ -32,7 +32,7 @@ const COAT_PALETTES: Record<CatCoatId, CoatPalette> = {
     fur: "#060608",
     stripe: "#060608",
     accent: "#060608",
-    cream: "#060608",
+    cream: "#FFFBF4",
     rim: "#43434C",
     sticker: "#F6F6F3",
     eyeRing: "#EAB73C",
@@ -264,8 +264,16 @@ const SOLID_FRAG = /* glsl */ `
   varying vec2 vUv;
 
   vec3 evalCoatColor() {
-    // 0 = Black Cat (pure jet ink)
+    // 0 = Black Cat ("踏雪寻梅" tuxedo black cat: pure jet-black coat + crisp snowy-white paws so every gesture pops!)
     if (uCoatId == 0) {
+      if (uPartId == 4 || uPartId == 5) {
+        float f = clamp(vUv.y, 0.0, 1.0);
+        float mitten = smoothstep(0.56, 0.65, f);
+        return mix(uFurColor, uCreamColor, mitten);
+      }
+      if (uPartId == 8) {
+        return uCreamColor;
+      }
       return uFurColor;
     }
 
@@ -526,7 +534,14 @@ const SOLID_FRAG = /* glsl */ `
     if (rimWidth > 0.0) {
       float edgeMask = smoothstep(rimWidth, rimWidth * 0.40, ndotv);
       float rimFactor = edgeMask * rimBias * uRimStrength;
-      col = mix(col, uRimColor, clamp(rimFactor, 0.0, 0.82));
+      if (uCoatId == 0 && (uPartId == 8 || ((uPartId == 4 || uPartId == 5) && vUv.y > 0.58))) {
+        // Keep Black Cat's white mittens & socks bright, clean, and softly contoured
+        float sunW = clamp(dot(normalize(vWorldNormal), normalize(vec3(0.22, 0.84, 0.50))) * 0.5 + 0.5, 0.0, 1.0);
+        col = base * mix(0.94, 1.02, sunW);
+        col = mix(col, vec3(0.76, 0.78, 0.84), clamp(rimFactor * 0.45, 0.0, 0.42));
+      } else {
+        col = mix(col, uRimColor, clamp(rimFactor, 0.0, 0.82));
+      }
     }
 
     gl_FragColor = vec4(col, 1.0);
@@ -1641,10 +1656,51 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
     }
   };
 
+  // Cute plum-blossom pink front paw pads (前爪粉色梅花肉垫 — 踏雪寻梅点睛之笔!)
+  const createFrontPawPads = (): THREE.Group => {
+    const g = new THREE.Group();
+    g.scale.setScalar(0.84);
+
+    const padTop = new THREE.Mesh(mainPadCenterGeo, pawPadMat);
+    padTop.position.set(0, -0.006, 0.068);
+    padTop.renderOrder = 22;
+    g.add(padTop);
+
+    const padLeft = new THREE.Mesh(mainPadLobeGeo, pawPadMat);
+    padLeft.position.set(-0.014, -0.017, 0.066);
+    padLeft.renderOrder = 22;
+    g.add(padLeft);
+
+    const padRight = new THREE.Mesh(mainPadLobeGeo, pawPadMat);
+    padRight.position.set(0.014, -0.017, 0.066);
+    padRight.renderOrder = 22;
+    g.add(padRight);
+
+    const toeSpecs: Array<[number, number, number, number]> = [
+      [-0.028, 0.021, 0.065, 0.28],
+      [0.0, 0.030, 0.068, 0.0],
+      [0.028, 0.021, 0.065, -0.28],
+    ];
+    for (const [tx, ty, tz, rotZ] of toeSpecs) {
+      const toe = new THREE.Mesh(toeBeanGeo, pawPadMat);
+      toe.position.set(tx, ty, tz);
+      toe.rotation.z = rotZ;
+      toe.renderOrder = 22;
+      g.add(toe);
+    }
+
+    bodySpaceGroup.add(g);
+    return g;
+  };
+  const leftFrontPawPads = createFrontPawPads();
+  const rightFrontPawPads = createFrontPawPads();
+  const _pawEndDir = new THREE.Vector3();
+
   const updateForelegTube = (
     shoulderAnchor: THREE.Object3D,
     pawLocal: THREE.Vector3,
     geo: THREE.BufferGeometry,
+    pawPadsGroup: THREE.Group,
     side: -1 | 1,
     liftRatio: number,
     isGroomingThisPaw: boolean
@@ -1705,6 +1761,27 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
       clampPointAboveDesk(armSamplePts[i], 0.0);
     }
     updateCappedTubeGeometry(geo, armSamplePts, ARM_RADIAL, armRadiusAt);
+
+    // Seat the cute pink plum-blossom paw pads flush on the rounded front paw tip!
+    const tip = armSamplePts[ARM_SAMPLES - 1];
+    const prev = armSamplePts[ARM_SAMPLES - 2];
+    _pawEndDir.subVectors(tip, prev);
+    if (_pawEndDir.lengthSq() > 1e-6) {
+      _pawEndDir.normalize();
+    } else {
+      _pawEndDir.set(0, 0, 1);
+    }
+    const liftAmt = THREE.MathUtils.clamp((tip.y - 0.29) / 0.14, 0, 1);
+    pawPadsGroup.position.set(
+      tip.x + _pawEndDir.x * 0.004,
+      tip.y + _pawEndDir.y * 0.004,
+      tip.z + _pawEndDir.z * 0.004
+    );
+    if (isGroomingThisPaw) {
+      pawPadsGroup.rotation.set(-0.18, -side * 0.30, side * 0.12);
+    } else {
+      pawPadsGroup.rotation.set(-0.16 - liftAmt * 0.12, -side * 0.10, side * (0.06 + liftAmt * 0.10));
+    }
   };
 
   // ---------------- EXPRESSIVE CURLED CAT TAIL PEEKING FROM CHAIR SIDE ----------------
@@ -1814,8 +1891,8 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
   updateNeckTube();
   updateDanglingHindLeg(-1, 0, 0, 0, leftHindLegGeo, leftFootBeans);
   updateDanglingHindLeg(1, 0, 0, 0, rightHindLegGeo, rightFootBeans);
-  updateForelegTube(leftShoulderAnchor, leftPawSpring.value, leftArmGeo, -1, 0, false);
-  updateForelegTube(rightShoulderAnchor, rightPawSpring.value, rightArmGeo, 1, 0, false);
+  updateForelegTube(leftShoulderAnchor, leftPawSpring.value, leftArmGeo, leftFrontPawPads, -1, 0, false);
+  updateForelegTube(rightShoulderAnchor, rightPawSpring.value, rightArmGeo, rightFrontPawPads, 1, 0, false);
   updateSlouchedTail(0.016, undefined, false);
 
   // ---------------- EXPRESSION & COAT STATE ----------------
@@ -2819,6 +2896,7 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
       leftShoulderAnchor,
       leftPawSpring.value,
       leftArmGeo,
+      leftFrontPawPads,
       -1,
       Math.max(ctx.leftStrike, ctx.listeningBlend * 0.5),
       groomingLeft
@@ -2827,6 +2905,7 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
       rightShoulderAnchor,
       rightPawSpring.value,
       rightArmGeo,
+      rightFrontPawPads,
       1,
       Math.max(ctx.rightStrike, ctx.listeningBlend * 0.5),
       groomingRight
