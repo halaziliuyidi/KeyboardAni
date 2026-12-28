@@ -1,0 +1,188 @@
+name: Build & Release Windows Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build & attach Windows binaries to (e.g. v1.0.9)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Windows x64 (Portable + NSIS + MSI)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Resolve target ref & release tag
+        id: meta
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ inputs.tag }}" -ne "") {
+            $tag = "${{ inputs.tag }}".Trim()
+            echo "checkout_ref=$tag" >> $env:GITHUB_OUTPUT
+            echo "release_tag=$tag" >> $env:GITHUB_OUTPUT
+          } elseif ("${{ github.event_name }}" -eq "push") {
+            $tag = "${{ github.ref_name }}"
+            echo "checkout_ref=$tag" >> $env:GITHUB_OUTPUT
+            echo "release_tag=$tag" >> $env:GITHUB_OUTPUT
+          } else {
+            echo "checkout_ref=${{ github.ref_name }}" >> $env:GITHUB_OUTPUT
+            echo "release_tag=" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.checkout_ref }}
+
+      - name: Finalize release tag from package.json if unset
+        id: tag
+        run: |
+          $tag = "${{ steps.meta.outputs.release_tag }}"
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+            $tag = "v$ver"
+          }
+          echo "value=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Target release tag: $tag"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Tauri Windows release & installers (NSIS + MSI)
+        run: pnpm tauri build
+
+      - name: Assemble portable ZIP & collect release assets
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ steps.tag.outputs.value }}"
+          $exeSrc = "src-tauri\target\release\keyboard-ani.exe"
+          if (-not (Test-Path $exeSrc)) {
+            throw "Release executable not found at $exeSrc"
+          }
+
+          $portableDir = "release\KeyMouseDesktopSprite"
+          if (Test-Path $portableDir) {
+            Remove-Item -Recurse -Force $portableDir
+          }
+          New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+          Copy-Item -Path $exeSrc -Destination (Join-Path $portableDir "KeyMouseDesktopSprite.exe") -Force
+          if (Test-Path "LICENSE") {
+            Copy-Item -Path "LICENSE" -Destination (Join-Path $portableDir "LICENSE") -Force
+          }
+
+          $readmeContent = @"
+          KeyMouse Desktop Sprite - Portable Edition (Windows x64)
+          ========================================================
+
+          [Quick Start]
+          Double-click "KeyMouseDesktopSprite.exe" to launch (no installer, no console window).
+
+          [Highlights]
+          - Global Key & Mouse Sync: Works across desktop apps and borderless fullscreen games.
+          - Cat & Sprite Roster: Sticker Cat (6 coats, oblique seated with 240Hz spring paws) & Fallen Star Drifter.
+          - Floating Key Popups: Box-free character & Shift-symbol popups above pressed keys.
+          - Petting & Dragging: Hold head to pet; drag body/desk to move anywhere on screen.
+          - Settings & Tray: Right-click the widget or click the tray icon to open Settings.
+          - Bilingual UI: Auto-detects Windows language (English / 简体中文), switchable in System Settings.
+          - Music Reactivity: 3 Bloom visualizers (3-Ring Halo / Dual-Ear Waves / Floating Notes) + 6 idle dances.
+          - Click-Through Lock: Hold Alt to temporarily drag or right-click when locked.
+
+          [Config Path]
+          %APPDATA%\KeyboardAni\settings.json
+
+          [License]
+          PolyForm Noncommercial License 1.0.0 (Non-commercial use only)
+
+          --------------------------------------------------------
+
+          KeyMouse Desktop Sprite（键鼠桌面精灵）绿色便携版 (Windows x64)
+          ========================================================
+
+          【启动方式】
+          直接双击「KeyMouseDesktopSprite.exe」即可运行（免安装、无控制台黑框）。
+
+          【基础交互】
+          - 全局键鼠同步：无需聚焦窗口，在任意软件或无边框游戏中敲键盘、动鼠标、滚滚轮均会实时联动。
+          - 猫咪与精灵角色：贴纸小猫（6 款花色、桌后虚空斜端坐与 240Hz 弹簧拍键）与浮空星灵。
+          - 摸头与拖拽：按住头部触发眯眼开心笑与踩奶；按住身体或桌面可拖拽到屏幕任意位置。
+          - 设置与双语：右键挂件或点击右下角托盘图标打开设置；根据系统语言自动切换中/英文。
+          - 音乐 Bloom 律动：支持三圈液态光圈 / 双耳声波 / 周身五彩音符三种特效。
+          - 锁定鼠标穿透：开启后按住 Alt 键可临时拖拽或右键打开设置。
+
+          【配置文件位置】
+          %APPDATA%\KeyboardAni\settings.json
+
+          【开源协议】
+          PolyForm Noncommercial License 1.0.0（仅供非商业用途使用，禁止商业化）
+          "@
+          $utf8Bom = New-Object System.Text.UTF8Encoding($true)
+          [System.IO.File]::WriteAllText((Join-Path $portableDir "README.txt"), $readmeContent, $utf8Bom)
+
+          $outDir = "release\artifacts"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          $zipPath = Join-Path $outDir "KeyMouseDesktopSprite-$tag-win64-portable.zip"
+          Compress-Archive -Path "$portableDir\*" -DestinationPath $zipPath -Force
+
+          Get-ChildItem "src-tauri\target\release\bundle\nsis\*.exe" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName -Destination $outDir -Force
+          }
+          Get-ChildItem "src-tauri\target\release\bundle\msi\*.msi" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName -Destination $outDir -Force
+          }
+
+          Write-Host "Prepared release artifacts:"
+          Get-ChildItem $outDir | Format-Table Name, Length
+
+      - name: Upload Windows binaries to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "${{ steps.tag.outputs.value }}"
+          $files = Get-ChildItem "release\artifacts\*" | ForEach-Object { $_.FullName }
+          if ($files.Count -eq 0) {
+            throw "No release artifact files found!"
+          }
+
+          $PSNativeCommandUseErrorActionPreference = $false
+          gh release view $tag *> $null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($releaseExists) {
+            Write-Host "Uploading binaries to existing release $tag..."
+            gh release upload $tag @files --clobber
+          } else {
+            Write-Host "Creating release $tag with Windows binaries..."
+            gh release create $tag @files --title "KeyMouse Desktop Sprite $tag" --generate-notes
+          }
