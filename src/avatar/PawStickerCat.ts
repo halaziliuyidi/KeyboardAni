@@ -309,6 +309,7 @@ const SOLID_FRAG = /* glsl */ `
       // 1 = Orange, 4 = Silver Tabby, 5 = Mackerel Tabby
       vec3 col = uFurColor;
       if (p.z > 5.0) {
+        // Classic cute tabby forehead stripes ("川" / "M" kitten brow markings!)
         if (p.y > 5.4 && p.y < 17.5) {
           float h = (p.y - 5.4) / 11.5;
           float taper = sin(clamp(h, 0.0, 1.0) * 3.14159);
@@ -320,14 +321,15 @@ const SOLID_FRAG = /* glsl */ `
           }
         }
 
-        // Cute soft creamy muzzle on Silver, Mackerel & subtle milky muzzle on Orange!
-        if ((uCoatId == 1 || uCoatId == 4 || uCoatId == 5) && p.z > 8.5) {
-          float lp = ((p.x + 4.8) * (p.x + 4.8)) / 44.0 + ((p.y + 5.8) * (p.y + 5.8)) / 25.0;
-          float rp = ((p.x - 4.8) * (p.x - 4.8)) / 44.0 + ((p.y + 5.8) * (p.y + 5.8)) / 25.0;
-          float ch = (p.x * p.x) / 70.0 + ((p.y + 10.2) * (p.y + 10.2)) / 29.0;
-          float dMuzzle = min(min(lp, rp), ch);
-          float muzzleMask = (1.0 - smoothstep(0.82, 1.14, dMuzzle)) * (uCoatId == 1 ? 0.52 : 1.0);
-          col = mix(col, uCreamColor, muzzleMask);
+        // Adorable classic tabby cheek-whisker stripes (unmistakably feline — zero monkey muzzle mask!)
+        if (ax > 14.5 && ax < 24.5 && p.z > 2.5) {
+          float cheekT = (ax - 14.5) / 10.0;
+          float taperC = sin(clamp(cheekT, 0.0, 1.0) * 3.14159);
+          float stripe1Y = -1.2 - cheekT * 1.6;
+          float stripe2Y = -5.4 - cheekT * 1.4;
+          if (abs(p.y - stripe1Y) < 0.95 * taperC + 0.20 || abs(p.y - stripe2Y) < 0.88 * taperC + 0.18) {
+            col = uStripeColor;
+          }
         }
       }
       return col;
@@ -339,15 +341,15 @@ const SOLID_FRAG = /* glsl */ `
       if (uCoatId == 3) {
         earBase = uPartId == 2 ? uStripeColor : uAccentColor;
       }
-      // Cute pastel sakura-pink inner ear cushion on front face (+Z is centered at vUv.x = 0.25)
+      // Delicate, slender triangular sakura-pink kitten inner ear (front +Z centered at vUv.x = 0.25)
       float du = abs(vUv.x - 0.25);
-      float ty = (vUv.y - 0.14) / 0.58;
-      float halfW = mix(0.115, 0.015, clamp(ty, 0.0, 1.0));
+      float ty = (vUv.y - 0.14) / 0.62;
+      float halfW = mix(0.088, 0.008, clamp(ty, 0.0, 1.0));
       if (ty > 0.0 && ty < 1.0 && du < halfW) {
-        float edgeU = 1.0 - smoothstep(halfW * 0.62, halfW, du);
+        float edgeU = 1.0 - smoothstep(halfW * 0.58, halfW, du);
         float edgeY = smoothstep(0.0, 0.16, ty) * (1.0 - smoothstep(0.76, 1.0, ty));
-        vec3 innerPink = vec3(1.0, 0.68, 0.77);
-        return mix(earBase, innerPink, edgeU * edgeY * 0.86);
+        vec3 innerPink = vec3(1.0, 0.72, 0.80);
+        return mix(earBase, innerPink, edgeU * edgeY * 0.70);
       }
       return earBase;
     }
@@ -371,8 +373,8 @@ const SOLID_FRAG = /* glsl */ `
     if (uPartId == 4 || uPartId == 5) {
       float f = clamp(vUv.y, 0.0, 1.0);
       if (uCoatId == 2) return uFurColor;
-      if ((uCoatId == 1 || uCoatId == 4 || uCoatId == 5) && f > 0.68) {
-        float sock = smoothstep(0.68, 0.77, f) * (uCoatId == 1 ? 0.65 : 1.0);
+      if ((uCoatId == 4 || uCoatId == 5) && f > 0.78) {
+        float sock = smoothstep(0.78, 0.87, f) * 0.82;
         return mix(uFurColor, uCreamColor, sock);
       }
       if (uCoatId == 3) {
@@ -380,7 +382,7 @@ const SOLID_FRAG = /* glsl */ `
         return uFurColor;
       }
       float band = fract(f * 3.2 + 0.14);
-      if (f > 0.22 && f < 0.66 && band < 0.22) {
+      if (f > 0.22 && f < 0.68 && band < 0.22) {
         return uStripeColor;
       }
       return uFurColor;
@@ -672,19 +674,19 @@ function createCatEarGeometry(sideSign: -1 | 1): THREE.BufferGeometry {
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  const earH = 0.174;
+  const earH = 0.194;
   for (let i = 0; i <= rings; i++) {
     const t = i / rings;
     const y = t * earH;
-    const cx = sideSign * (0.012 * Math.sin(t * Math.PI) + 0.006 * t);
+    const cx = sideSign * (0.015 * Math.sin(t * Math.PI) + 0.010 * t);
     const cz = -0.008 * t;
     const tipRound =
-      t > 0.72
-        ? Math.pow(Math.max(0, Math.cos(((t - 0.72) / 0.28) * Math.PI * 0.5)), 0.62)
+      t > 0.78
+        ? Math.pow(Math.max(0, Math.cos(((t - 0.78) / 0.22) * Math.PI * 0.5)), 0.58)
         : 1.0;
-    const widthCurve = Math.pow(1 - t * 0.74, 0.72) * tipRound;
+    const widthCurve = Math.pow(1 - t * 0.80, 0.76) * tipRound;
     const rx = Math.max(0.002, 0.104 * widthCurve);
-    const rz = Math.max(0.002, 0.070 * widthCurve);
+    const rz = Math.max(0.002, 0.068 * widthCurve);
 
     for (let j = 0; j <= segs; j++) {
       const a = (j / segs) * Math.PI * 2;
@@ -1550,14 +1552,14 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
   chest.add(rightShoulderAnchor);
 
   const armRadiusAt = (t: number): number => {
-    const base = THREE.MathUtils.lerp(0.078, 0.060, Math.pow(t, 0.72));
-    const pawBulb = Math.exp(-Math.pow((t - 0.92) / 0.16, 2)) * 0.020;
+    const base = THREE.MathUtils.lerp(0.068, 0.050, Math.pow(t, 0.72));
+    const pawBulb = Math.exp(-Math.pow((t - 0.92) / 0.16, 2)) * 0.014;
     return base + pawBulb;
   };
 
-  // Cozy chair-slouching front paw rest positions: resting lazily right on the desk edge / plump lap!
-  const REST_PAW_L = new THREE.Vector3(-0.182, 0.218, 0.305);
-  const REST_PAW_R = new THREE.Vector3(0.182, 0.218, 0.305);
+  // Cozy chair-slouching front paw rest positions: both cute paws resting visibly ON TOP of the desk edge!
+  const REST_PAW_L = new THREE.Vector3(-0.195, 0.282, 0.375);
+  const REST_PAW_R = new THREE.Vector3(0.195, 0.282, 0.375);
 
   const leftPawSpring: SpringVec3 = {
     value: REST_PAW_L.clone(),
@@ -1577,8 +1579,8 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
   const leftLegSpring: SpringVec3 = { value: new THREE.Vector3(), vel: new THREE.Vector3() };
   const rightLegSpring: SpringVec3 = { value: new THREE.Vector3(), vel: new THREE.Vector3() };
 
-  // Yarn ball physics in root-local coordinates
-  const yarnPos = new THREE.Vector3(0.0, 0.27, 0.34);
+  // Yarn ball physics in root-local coordinates (bounces cleanly above keyboard/desktop!)
+  const yarnPos = new THREE.Vector3(0.0, 0.34, 0.38);
   const yarnVel = new THREE.Vector3(0, 0, 0);
   let yarnSpinX = 0;
   let yarnSpinZ = 0;
@@ -1616,8 +1618,28 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
   const _legGoalL = new THREE.Vector3();
   const _legGoalR = new THREE.Vector3();
   const _tmpTarget = new THREE.Vector3();
+  const _tmpWorld = new THREE.Vector3();
   const _tmpQuat = new THREE.Quaternion();
   const _tmpEuler = new THREE.Euler(0, 0, 0, "YXZ");
+
+  /**
+   * Guarantee that any front-paw / forearm point in bodySpaceGroup-local coordinates stays strictly
+   * ABOVE the wooden desk surface (y = 0.0) & keyboard tops (y ≈ 0.075) in world space — in EVERY state!
+   */
+  const clampPointAboveDesk = (localPt: THREE.Vector3, extraClearance = 0): void => {
+    _tmpWorld.copy(localPt).applyMatrix4(bodySpaceGroup.matrixWorld);
+    const overKeyboard =
+      _tmpWorld.z > -0.08 &&
+      _tmpWorld.z < 0.48 &&
+      _tmpWorld.x > -0.58 &&
+      _tmpWorld.x < 0.78;
+    // Center height needed so the cute kitten paw bottom (radius ~0.064) rests cleanly ON TOP of keyboard or desk mat
+    const minWorldY = (overKeyboard ? 0.114 : 0.084) + extraClearance;
+    if (_tmpWorld.y < minWorldY) {
+      _tmpWorld.y = minWorldY;
+      localPt.copy(_tmpWorld).applyMatrix4(_invBodySpace);
+    }
+  };
 
   const updateForelegTube = (
     shoulderAnchor: THREE.Object3D,
@@ -1641,39 +1663,47 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
     // Root tucked smoothly into the slouched front shoulder
     armCtrlPts[0].set(_shLocal.x - side * 0.036, _shLocal.y + 0.010, _shLocal.z - 0.028);
 
-    // Natural curved feline elbow (curves gently outward/down when grooming its own face/mouth!)
+    // Natural curved feline elbow (always clears the desk surface cleanly!)
     const mid1Y = isGroomingThisPaw
-      ? THREE.MathUtils.lerp(_shLocal.y, pawLocal.y, 0.38) - 0.038
+      ? THREE.MathUtils.lerp(_shLocal.y, pawLocal.y, 0.38) - 0.024
       : Math.max(
-          0.19,
+          0.295,
           THREE.MathUtils.lerp(_shLocal.y, pawLocal.y, 0.44 + wideReach * 0.12) +
-            0.012 -
-            wideReach * 0.018 +
+            0.018 -
+            wideReach * 0.014 +
             liftRatio * 0.026
         );
     armCtrlPts[1].set(
       THREE.MathUtils.lerp(_shLocal.x, pawLocal.x, 0.38) + sideFlare,
       mid1Y,
-      THREE.MathUtils.lerp(_shLocal.z, pawLocal.z, 0.44) + 0.045 + wideReach * 0.026
+      THREE.MathUtils.lerp(_shLocal.z, pawLocal.z, 0.44) + 0.048 + wideReach * 0.026
     );
 
     const wristY = isGroomingThisPaw
-      ? THREE.MathUtils.lerp(_shLocal.y, pawLocal.y, 0.78) - 0.012
+      ? THREE.MathUtils.lerp(_shLocal.y, pawLocal.y, 0.78) - 0.010
       : Math.max(
-          0.18,
+          0.292,
           THREE.MathUtils.lerp(_shLocal.y, pawLocal.y, 0.78 + wideReach * 0.06) +
-            0.008 +
+            0.012 +
             liftRatio * 0.020
         );
     armCtrlPts[2].set(
       THREE.MathUtils.lerp(_shLocal.x, pawLocal.x, 0.78) + sideFlare * 0.36,
       wristY,
-      THREE.MathUtils.lerp(_shLocal.z, pawLocal.z, 0.80) + 0.026 + wideReach * 0.016
+      THREE.MathUtils.lerp(_shLocal.z, pawLocal.z, 0.80) + 0.028 + wideReach * 0.016
     );
 
     armCtrlPts[3].set(pawLocal.x, pawLocal.y, pawLocal.z + (isGroomingThisPaw ? 0.0 : 0.014));
 
+    // Hard world-space guarantee: elbow, wrist, and paw tip NEVER dip below desk/keyboard surface!
+    clampPointAboveDesk(armCtrlPts[1], 0.008);
+    clampPointAboveDesk(armCtrlPts[2], 0.004);
+    clampPointAboveDesk(armCtrlPts[3], 0.0);
+
     evalCatmullRom(armCtrlPts, armSamplePts);
+    for (let i = 1; i < armSamplePts.length; i++) {
+      clampPointAboveDesk(armSamplePts[i], 0.0);
+    }
     updateCappedTubeGeometry(geo, armSamplePts, ARM_RADIAL, armRadiusAt);
   };
 
@@ -2335,12 +2365,12 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
 
       if (showYarn) {
         yarnBatCooldown -= safeDt;
-        // Gravity + bouncy playful floor at root-local y = 0.285 (cleanly above keyboard keycaps!)
+        // Gravity + bouncy playful floor at root-local y = 0.335 (cleanly above keyboard keycaps!)
         yarnVel.y -= 3.6 * safeDt;
         yarnPos.addScaledVector(yarnVel, safeDt);
 
-        if (yarnPos.y < 0.285) {
-          yarnPos.y = 0.285;
+        if (yarnPos.y < 0.335) {
+          yarnPos.y = 0.335;
           yarnVel.y = Math.abs(yarnVel.y) * 0.64;
           if (yarnVel.y < 0.12) yarnVel.y = 0;
         }
@@ -2351,7 +2381,7 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
           yarnPos.x = 0.26;
           yarnVel.x = -Math.abs(yarnVel.x) * 0.78;
         }
-        yarnPos.z = THREE.MathUtils.lerp(yarnPos.z, 0.36, 4.0 * safeDt);
+        yarnPos.z = THREE.MathUtils.lerp(yarnPos.z, 0.39, 4.0 * safeDt);
         yarnVel.x *= Math.exp(-0.85 * safeDt);
 
         // Cat bats the yarn ball back and forth rhythmically!
@@ -2567,44 +2597,44 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
       strike: number,
       out: THREE.Vector3
     ): { rate: number; damping: number } => {
-      // Default cozy chair-slouching rest: paws lazily on desk/lap edge
+      // Default cozy chair-slouching rest: both paws resting visibly ON TOP of the desk edge!
       out.copy(restPos);
       out.y += breathe * 0.005;
 
       if (isSleeping) {
-        // Lazy sleeping chair-slouch: both chubby paws folded cozily over its big round belly!
-        out.set(side * 0.125, 0.245 + breathe * 0.005, 0.275);
+        // Cozy desk-nap posture: both chubby paws resting right ON TOP of the desk under its sleepy chin!
+        out.set(side * 0.165, 0.304 + breathe * 0.005, 0.385);
         return { rate: 10, damping: 0.88 };
       }
 
       if (ctx.state === "PETTING") {
-        // Blissful alternating cat-kneading (踩奶)!
+        // Blissful alternating cat-kneading (踩奶) right on top of the desk!
         const knead = Math.max(0, Math.sin(animTime * 6.4 + (side < 0 ? 0 : Math.PI)));
-        out.set(side * 0.148, 0.255 + knead * 0.055, 0.315 + knead * 0.028);
+        out.set(side * 0.175, 0.312 + knead * 0.060, 0.390 + knead * 0.026);
         return { rate: 24, damping: 0.78 };
       }
 
       if (isMouse) {
         _tmpTarget.copy(ctx.mouseTarget).applyMatrix4(_invBodySpace);
         out.copy(_tmpTarget);
-        out.y = Math.max(0.185, out.y - ctx.mouseStrike * 0.016);
+        out.y = Math.max(0.265, out.y - ctx.mouseStrike * 0.014);
         return { rate: 34, damping: 0.88 };
       }
 
       if (isTyping) {
         _tmpTarget.copy(worldDeskTarget).applyMatrix4(_invBodySpace);
         out.copy(_tmpTarget);
-        out.y = Math.max(0.195, out.y + strike * 0.036);
+        out.y = Math.max(0.295, out.y + strike * 0.036);
         return { rate: 44 + ctx.typingSpeedNorm * 14, damping: 0.86 };
       }
 
       if (anyTyping) {
         // Companion paw hovers playfully ready right above its side of the keyboard
-        out.set(side * 0.185, 0.248 + Math.sin(animTime * 4.5 + side) * 0.010, 0.34);
+        out.set(side * 0.205, 0.312 + Math.sin(animTime * 4.5 + side) * 0.010, 0.40);
         return { rate: 20, damping: 0.84 };
       }
 
-      // --- 6 Cat-Native Feline Music Listening Grooves ---
+      // --- 6 Cat-Native Feline Music Listening Grooves (ALL paws strictly above the desk!) ---
       if (inListening) {
         if (isMusicGroom) {
           if (side === 1) {
@@ -2621,54 +2651,54 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
             }
             return { rate: 22, damping: 0.78 };
           }
-          // Non-grooming paw rests lazily on its big round belly
-          out.set(-0.145, 0.252 + beat * 0.014 * beatAmp, 0.285);
+          // Support paw planted visibly ON TOP of the desk tapping gently to the beat!
+          out.set(-0.195, 0.304 + Math.max(0, beat) * 0.022 * beatAmp, 0.385);
           return { rate: 16, damping: 0.84 };
         }
 
         if (isMusicBongo) {
-          // Hyper-cute Bongo Cat alternating desk drum taps locked to beat!
+          // Hyper-cute Bongo Cat alternating desk drum taps cleanly ON TOP of the desk!
           const phase = side < 0 ? safeBeatPhase : safeBeatPhase + Math.PI;
-          const lift = Math.max(0, Math.sin(phase)) * 0.115 * beatAmp;
-          out.set(side * 0.205, 0.225 + lift, 0.365);
+          const lift = Math.max(0, Math.sin(phase)) * 0.125 * beatAmp;
+          out.set(side * 0.215, 0.300 + lift, 0.415);
           return { rate: 36, damping: 0.76 };
         }
 
         if (isMusicKnead) {
-          // Blissful rhythmic kneading (踩奶) to the music!
+          // Blissful rhythmic kneading (踩奶) cleanly above the desk to the music!
           const phase = side < 0 ? safeBeatPhase : safeBeatPhase + Math.PI;
-          const knead = (0.5 + 0.5 * Math.sin(phase)) * 0.072 * beatAmp;
-          out.set(side * 0.158, 0.280 + knead, 0.320 + knead * 0.45);
+          const knead = (0.5 + 0.5 * Math.sin(phase)) * 0.076 * beatAmp;
+          out.set(side * 0.185, 0.312 + knead, 0.390 + knead * 0.35);
           return { rate: 24, damping: 0.78 };
         }
 
         if (isMusicBeckon) {
-          // Classic Maneki-Neko (招财猫) curved rhythmic beckon wave!
+          // Classic Maneki-Neko (招财猫) curved rhythmic beckon wave high above the desk!
           const phase = side < 0 ? safeBeatPhase * 0.5 : safeBeatPhase * 0.5 + 0.5;
           const waveY = Math.sin(phase * 2) * 0.076 * beatAmp;
           const waveZ = Math.cos(phase * 2) * 0.050 * beatAmp;
-          out.set(side * 0.245, 0.465 + waveY, 0.265 + waveZ);
+          out.set(side * 0.245, 0.465 + waveY, 0.295 + waveZ);
           return { rate: 22, damping: 0.74 };
         }
 
         if (isMusicYarn) {
-          // Bat the bouncing sticker yarn ball back and forth to the music!
+          // Bat the bouncing sticker yarn ball back and forth cleanly above the keyboard!
           const active = lastYarnBatSide === side;
           if (active) {
-            out.set(yarnPos.x * 0.85 + side * 0.03, yarnPos.y + 0.025, yarnPos.z - 0.01);
+            out.set(yarnPos.x * 0.85 + side * 0.03, Math.max(0.32, yarnPos.y + 0.025), yarnPos.z - 0.01);
             return { rate: 32, damping: 0.78 };
           }
-          out.set(side * 0.205, 0.275 + Math.abs(beat) * 0.03, 0.335);
+          out.set(side * 0.210, 0.315 + Math.abs(beat) * 0.032, 0.390);
           return { rate: 20, damping: 0.82 };
         }
 
-        // isMusicChill: Slouched back lazily tapping its big round tummy while legs swing under desk!
-        const tap = Math.max(0, Math.sin(safeBeatPhase + (side < 0 ? 0 : Math.PI))) * 0.028 * beatAmp;
-        out.set(side * 0.145, 0.255 + tap, 0.285);
+        // isMusicChill: Both paws planted cozily ON TOP of the desk rhythmically tapping the beat!
+        const tap = Math.max(0, Math.sin(safeBeatPhase + (side < 0 ? 0 : Math.PI))) * 0.042 * beatAmp;
+        out.set(side * 0.195, 0.302 + tap, 0.395);
         return { rate: 18, damping: 0.82 };
       }
 
-      // --- 5 Lively Autonomous Self-Play / Cat-Instinct Routines (IDLE) ---
+      // --- 5 Lively Autonomous Self-Play / Cat-Instinct Routines (IDLE — ALL paws above desk!) ---
       if (isIdleLick) {
         if (side === groomSide) {
           if (side < 0) groomingLeft = true;
@@ -2683,17 +2713,18 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
           }
           return { rate: 22, damping: 0.78 };
         }
-        out.set(side * 0.155, 0.245 + breathe * 0.006, 0.295);
+        // Support paw planted visibly ON TOP of the desk!
+        out.set(side * 0.195, 0.302 + breathe * 0.006, 0.385);
         return { rate: 15, damping: 0.84 };
       }
 
       if (isIdleYarn) {
         const active = lastYarnBatSide === side;
         if (active) {
-          out.set(yarnPos.x * 0.88 + side * 0.025, yarnPos.y + 0.022, yarnPos.z - 0.01);
+          out.set(yarnPos.x * 0.88 + side * 0.025, Math.max(0.32, yarnPos.y + 0.022), yarnPos.z - 0.01);
           return { rate: 34, damping: 0.78 };
         }
-        out.set(side * 0.205, 0.278 + Math.sin(animTime * 5.0 + side) * 0.016, 0.335);
+        out.set(side * 0.210, 0.315 + Math.sin(animTime * 5.0 + side) * 0.018, 0.390);
         return { rate: 20, damping: 0.82 };
       }
 
@@ -2704,33 +2735,34 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
           const swipe = Math.max(0, Math.sin(animTime * 6.8));
           out.set(
             THREE.MathUtils.clamp(sparkleX * 0.88, -0.35, 0.35),
-            THREE.MathUtils.clamp(sparkleY - 0.03 + swipe * 0.055, 0.28, 0.68),
+            THREE.MathUtils.clamp(sparkleY - 0.03 + swipe * 0.055, 0.32, 0.68),
             sparkleZ - 0.01 + swipe * 0.04
           );
           return { rate: 28, damping: 0.72 };
         }
-        out.set(side * 0.195, 0.320 + Math.sin(animTime * 4.5) * 0.025, 0.305);
+        out.set(side * 0.205, 0.335 + Math.sin(animTime * 4.5) * 0.025, 0.375);
         return { rate: 18, damping: 0.80 };
       }
 
       if (isIdleTail) {
         if (side === 1) {
-          // Right paw reaches playfully to pat its own wagging tail tip!
+          // Right paw reaches playfully to pat its own wagging tail tip cleanly above the desk!
           const pat = Math.sin(animTime * 7.2) * 0.032;
           out.set(
             THREE.MathUtils.clamp(tailTipLocal.x * 0.86, 0.18, 0.42),
-            THREE.MathUtils.clamp(tailTipLocal.y * 0.92 + pat, 0.24, 0.48),
-            THREE.MathUtils.clamp(tailTipLocal.z + 0.15, 0.12, 0.32)
+            THREE.MathUtils.clamp(tailTipLocal.y * 0.92 + pat, 0.31, 0.50),
+            THREE.MathUtils.clamp(tailTipLocal.z + 0.18, 0.18, 0.38)
           );
           return { rate: 26, damping: 0.76 };
         }
-        out.set(-0.168, 0.245, 0.295);
+        // Left support paw planted visibly ON TOP of the desk!
+        out.set(-0.195, 0.302, 0.385);
         return { rate: 15, damping: 0.84 };
       }
 
       if (isIdleStretch) {
-        // Big happy cat stretch: both chubby paws stretch high & wide while yawning!
-        out.set(side * (0.18 + stretchArc * 0.16), 0.24 + stretchArc * 0.38, 0.29 + stretchArc * 0.06);
+        // Big happy cat stretch: both chubby paws lift cleanly from desk top high & wide while yawning!
+        out.set(side * (0.20 + stretchArc * 0.15), 0.302 + stretchArc * 0.34, 0.365 - stretchArc * 0.03);
         return { rate: 16, damping: 0.76 };
       }
 
@@ -2756,8 +2788,14 @@ export function createPawStickerCatAvatar(): RiggedAvatar {
       _goalR
     );
 
+    clampPointAboveDesk(_goalL, 0);
+    clampPointAboveDesk(_goalR, 0);
+
     stepSpringVec3(leftPawSpring, _goalL, tuneL.rate, tuneL.damping, safeDt);
     stepSpringVec3(rightPawSpring, _goalR, tuneR.rate, tuneR.damping, safeDt);
+
+    clampPointAboveDesk(leftPawSpring.value, 0);
+    clampPointAboveDesk(rightPawSpring.value, 0);
 
     // 7. Rebuild smooth procedural tubes (neck, dangling hind legs, front paws, playful tail) & face
     updateNeckTube();
