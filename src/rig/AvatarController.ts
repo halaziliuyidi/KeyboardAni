@@ -290,7 +290,15 @@ export class AvatarController {
   }
 
   public onAudioLevel(ev: AudioLevelEvent): void {
-    this.musicEarEffect.onAudioLevel(ev);
+    const safeNum = (v: number): number => (Number.isFinite(v) ? v : 0);
+    this.musicEarEffect.onAudioLevel({
+      level: safeNum(ev.level),
+      bass: safeNum(ev.bass),
+      treble: safeNum(ev.treble),
+      left: safeNum(ev.left),
+      right: safeNum(ev.right),
+      active: Boolean(ev.active),
+    });
   }
 
   private applyCalibration(): void {
@@ -1151,6 +1159,8 @@ export class AvatarController {
         torsoLean: this.smoothTorsoLean,
         listeningBlend: this.listeningBlend,
         headPitchBaseRad,
+        listeningMove: this.stateMachine.listeningMove,
+        idleSeconds: this.stateMachine.idleSeconds,
       });
     }
 

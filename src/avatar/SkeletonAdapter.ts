@@ -60,6 +60,10 @@ export interface ProceduralAvatarContext {
   listeningBlend: number;
   /** User-calibrated baseline head pitch in radians (negative = tilted upward) */
   headPitchBaseRad: number;
+  /** Current auto-cycling listening dance move ID */
+  listeningMove?: string;
+  /** Seconds elapsed since last user input */
+  idleSeconds?: number;
 }
 
 export interface RiggedAvatar {
@@ -116,6 +120,8 @@ export interface RiggedAvatar {
   customMusicMotion?: boolean;
   /** Optional per-frame hook for procedural/soft-body avatars (e.g. Floating Star Sprite tentacles & hover) */
   updateProcedural?(dt: number, ctx: ProceduralAvatarContext): void;
+  /** Optional hook to trigger a specific idle/playful action in browser preview verification */
+  triggerPreviewAction?(action: string): void;
   matchedBones: string[];
   dispose(): void;
 }
